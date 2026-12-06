@@ -1,6 +1,16 @@
+# Python virtual environments
 venv/
-node_modules/
-.env
-__pycache__/*.db
-.env
+.venv/
+
+# Python cache files
 __pycache__/
+*.py[cod]
+
+# Environment variables
+.env
+
+# Node.js dependencies
+node_modules/
+
+# Local databases
+*.db

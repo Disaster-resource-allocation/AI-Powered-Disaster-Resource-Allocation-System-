@@ -1,0 +1,316 @@
+﻿emergency_type,location,people_affected,injured_count,immediate_danger,trapped_count,type_of_help_needed,urgent_medical_need,urgency_label
+Earthquake,"Gorkha, Nepal",30,20,0,0,First aid,0,High
+Building Collapse,"Rudraprayag, Uttarakhand",40,0,0,36,Rescue; Debris removal; First aid,0,High
+Road Accident,"Udupi, Karnataka",12,1,0,0,Medical assistance,0,Medium
+Earthquake,"Kahramanmaras, Turkiye",11,5,0,2,Rescue; Medical assistance,1,Critical
+Flood,"Udupi, Karnataka",7,0,0,0,Shelter,0,Medium
+Road Accident,"Hassan, Karnataka",34,8,1,2,Rescue; Medical assistance,0,Critical
+Landslide,"Kodagu, Karnataka",12,0,0,4,Rescue; Medical assistance,0,High
+Road Accident,"Chitradurga, Karnataka",13,1,0,0,Medical assistance,0,Medium
+Earthquake,"Sindhupalchok, Nepal",28,8,0,0,First aid,0,High
+Landslide,"Kodagu, Karnataka",15,0,0,0,Food; Shelter,0,Medium
+Flood,"Port Arthur, Texas, USA",2,1,1,0,Rescue; First aid,0,High
+Building Collapse,"Uttarkashi, Uttarakhand",33,0,0,29,Rescue; Medical assistance,0,High
+Flood,"Mangaluru, Karnataka",4,0,0,0,Shelter; Other relief assistance,0,Medium
+Landslide,"Uttara Kannada, Karnataka",5,0,1,5,Rescue; Debris removal,0,Critical
+Road Accident,"Tumakuru, Karnataka",20,6,1,3,Rescue; First aid,0,Critical
+Road Accident,"Dakshina Kannada, Karnataka",37,1,0,0,Medical assistance,0,Medium
+Earthquake,"Dolakha, Nepal",30,16,0,0,First aid,0,High
+Earthquake,"Hatay, Turkiye",10,2,0,2,Rescue; Debris removal; First aid,0,Critical
+Building Collapse,"Bengaluru Urban, Karnataka",22,0,0,10,Rescue; Debris removal; Medical assistance,0,High
+Fire,"Ahmedabad, Gujarat",21,2,1,4,Rescue; First aid,0,Critical
+Landslide,"Uttara Kannada, Karnataka",8,0,0,2,Rescue,0,High
+Earthquake,"Dolakha, Nepal",27,8,0,0,Rescue; Medical assistance,0,High
+Flood,"Mangaluru, Karnataka",7,0,0,0,Shelter; Other relief assistance,0,Medium
+Landslide,"Kodagu, Karnataka",10,3,1,3,Rescue; Debris removal; Medical assistance,1,Critical
+Landslide,"Uttara Kannada, Karnataka",10,0,0,4,Rescue; Debris removal,0,High
+Road Accident,"Hassan, Karnataka",35,1,0,0,Medical assistance,0,Medium
+Landslide,"Uttara Kannada, Karnataka",10,3,0,2,Rescue; Medical assistance,1,Critical
+Earthquake,"Kahramanmaras, Turkiye",10,5,0,1,Rescue; Medical assistance,1,Critical
+Landslide,"Uttara Kannada, Karnataka",11,1,1,2,Rescue; Medical assistance,1,Critical
+Fire,"Surat, Gujarat",39,6,1,3,Rescue; Medical assistance,1,Critical
+Fire,"Ahmedabad, Gujarat",24,7,1,2,Rescue; Medical assistance,1,Critical
+Building Collapse,"Bengaluru Urban, Karnataka",12,0,0,8,Rescue; Medical assistance,0,High
+Road Accident,"Belagavi, Karnataka",34,1,0,0,Medical assistance,0,Medium
+Landslide,"Uttara Kannada, Karnataka",45,0,0,0,Food,0,Medium
+Fire,"Surat, Gujarat",44,3,1,3,Rescue; First aid,0,Critical
+Road Accident,"Belagavi, Karnataka",5,1,0,0,Medical assistance,0,Medium
+Landslide,"Uttara Kannada, Karnataka",24,0,0,0,Food; Shelter,0,Medium
+Earthquake,"Hatay, Turkiye",14,0,0,6,Rescue; Medical assistance,0,High
+Road Accident,"Tumakuru, Karnataka",35,1,0,0,Medical assistance,0,Medium
+Industrial Accident,"Raigarh, Chhattisgarh",25,4,0,0,Evacuation,0,High
+Road Accident,"Tumakuru, Karnataka",5,3,0,2,Rescue; First aid,0,Critical
+Landslide,"Uttara Kannada, Karnataka",6,2,1,5,Rescue; Debris removal; Medical assistance,1,Critical
+Flood,"Beaumont, Texas, USA",8,1,1,0,Rescue; First aid,0,High
+Building Collapse,"Uttarkashi, Uttarakhand",33,0,0,12,Rescue,0,High
+Flood,"Houston, Texas, USA",3,1,1,0,Rescue; First aid,0,High
+Road Accident,"Belagavi, Karnataka",40,1,0,0,Medical assistance,0,Medium
+Earthquake,"Dhading, Nepal",23,16,0,0,Rescue; First aid; Shelter,0,High
+Earthquake,"Hatay, Turkiye",14,2,0,6,Rescue; Debris removal; Medical assistance,1,Critical
+Landslide,"Chikkamagaluru, Karnataka",23,0,0,0,Shelter,0,Medium
+Earthquake,"Hatay, Turkiye",11,2,0,6,Rescue; First aid,0,Critical
+Landslide,"Chikkamagaluru, Karnataka",48,0,0,0,Shelter,0,Medium
+Road Accident,"Hassan, Karnataka",41,7,1,2,Rescue; First aid,0,Critical
+Building Collapse,"Chamoli, Uttarakhand",27,0,0,23,Rescue; Debris removal; Medical assistance,0,High
+Road Accident,"Chitradurga, Karnataka",11,4,1,3,Rescue; First aid,0,Critical
+Building Collapse,"Rudraprayag, Uttarakhand",39,0,0,36,Rescue,0,High
+Fire,"Ahmedabad, Gujarat",43,1,1,5,Rescue; First aid,0,Critical
+Road Accident,"Hassan, Karnataka",34,1,0,0,Medical assistance,0,Medium
+Building Collapse,"Chamoli, Uttarakhand",39,0,0,32,Rescue; Debris removal,0,High
+Fire,"Vadodara, Gujarat",12,1,1,8,Rescue; Medical assistance,1,Critical
+Landslide,"Uttara Kannada, Karnataka",4,0,0,4,Rescue; Debris removal; First aid,0,High
+Road Accident,"Udupi, Karnataka",40,5,0,2,Rescue; Medical assistance,0,Critical
+Earthquake,"Dolakha, Nepal",22,12,0,0,Medical assistance; Shelter,0,High
+Road Accident,"Tumakuru, Karnataka",15,1,0,0,Medical assistance,0,Medium
+Fire,"Vadodara, Gujarat",18,3,1,8,Rescue; First aid,0,Critical
+Landslide,"Kodagu, Karnataka",7,0,0,0,Food; Shelter,0,Medium
+Road Accident,"Chitradurga, Karnataka",32,7,1,3,Rescue; First aid,0,Critical
+Earthquake,"Hatay, Turkiye",10,2,1,3,Rescue; Debris removal; Medical assistance,1,Critical
+Road Accident,"Chitradurga, Karnataka",35,6,0,1,Rescue; First aid,0,Critical
+Building Collapse,"Uttarkashi, Uttarakhand",35,0,0,32,Rescue; Debris removal,0,High
+Fire,"Surat, Gujarat",31,6,1,1,Rescue; Medical assistance,1,Critical
+Building Collapse,"Bengaluru Urban, Karnataka",21,0,0,8,Rescue; Debris removal; Medical assistance,0,High
+Fire,"Surat, Gujarat",40,4,1,2,Rescue; Medical assistance,1,Critical
+Landslide,"Kodagu, Karnataka",41,0,0,0,Food; Shelter,0,Medium
+Earthquake,"Dhading, Nepal",20,12,0,0,Rescue; Medical assistance,0,High
+Building Collapse,"Chamoli, Uttarakhand",38,0,0,26,Rescue; Debris removal; First aid,0,High
+Landslide,"Uttara Kannada, Karnataka",6,0,0,2,Rescue; Debris removal,0,High
+Landslide,"Uttara Kannada, Karnataka",12,1,0,5,Rescue; Medical assistance,1,Critical
+Road Accident,"Dakshina Kannada, Karnataka",12,1,0,0,Medical assistance,0,Medium
+Earthquake,"Hatay, Turkiye",8,5,1,1,Rescue; Debris removal; Medical assistance,1,Critical
+Flood,"Mangaluru, Karnataka",2,0,0,0,Other relief assistance,0,Medium
+Building Collapse,"Chamoli, Uttarakhand",39,0,0,36,Rescue; Medical assistance,0,High
+Fire,"Surat, Gujarat",45,3,1,7,Rescue; First aid,0,Critical
+Flood,"Bantwal, Dakshina Kannada, Karnataka",7,0,0,0,Other relief assistance,0,Medium
+Earthquake,"Ramechhap, Nepal",9,8,0,0,Medical assistance; First aid,0,High
+Landslide,"Uttara Kannada, Karnataka",5,0,0,2,Rescue,0,High
+Fire,"Vadodara, Gujarat",34,3,1,6,Rescue; Medical assistance,1,Critical
+Road Accident,"Dakshina Kannada, Karnataka",36,1,0,0,Medical assistance,0,Medium
+Landslide,"Uttara Kannada, Karnataka",7,2,0,4,Rescue; Debris removal; Medical assistance,0,Critical
+Earthquake,"Kahramanmaras, Turkiye",9,0,1,6,Rescue,0,Critical
+Building Collapse,"Rudraprayag, Uttarakhand",29,0,0,23,Rescue; Medical assistance,0,High
+Road Accident,"Hassan, Karnataka",13,8,0,1,Rescue; First aid,0,Critical
+Earthquake,"Hatay, Turkiye",12,4,0,1,Rescue; Debris removal; Medical assistance,1,Critical
+Landslide,"Kodagu, Karnataka",11,2,0,3,Rescue; Medical assistance,0,Critical
+Landslide,"Chikkamagaluru, Karnataka",11,0,0,2,Rescue; Medical assistance,0,High
+Building Collapse,"Ballari, Karnataka",31,0,0,8,Rescue; Debris removal; Medical assistance,0,High
+Landslide,"Uttara Kannada, Karnataka",9,1,1,3,Rescue; Medical assistance,0,Critical
+Road Accident,"Chitradurga, Karnataka",26,4,0,1,Rescue; First aid,0,Critical
+Earthquake,"Nuwakot, Nepal",20,20,0,0,Medical assistance; First aid,0,High
+Earthquake,"Kahramanmaras, Turkiye",14,4,0,5,Rescue; Debris removal; Medical assistance,1,Critical
+Building Collapse,"Uttarkashi, Uttarakhand",29,0,0,26,Rescue; Debris removal,0,High
+Landslide,"Kodagu, Karnataka",32,0,0,0,Food; Shelter,0,Medium
+Earthquake,"Hatay, Turkiye",11,5,1,3,Rescue; Medical assistance,1,Critical
+Industrial Accident,"Raigarh, Chhattisgarh",15,4,0,0,First aid,0,High
+Building Collapse,"Rudraprayag, Uttarakhand",38,0,0,29,Rescue; First aid,0,High
+Flood,"Bantwal, Dakshina Kannada, Karnataka",5,0,0,0,Other relief assistance,0,Medium
+Landslide,"Chikkamagaluru, Karnataka",12,0,0,0,Food,0,Medium
+Landslide,"Chikkamagaluru, Karnataka",10,1,0,4,Rescue; Debris removal; Medical assistance,1,Critical
+Earthquake,"Gaziantep, Turkiye",10,3,1,5,Rescue; Debris removal; Medical assistance,1,Critical
+Landslide,"Kodagu, Karnataka",24,0,0,0,Shelter,0,Medium
+Road Accident,"Udupi, Karnataka",17,5,1,2,Rescue; Medical assistance,0,Critical
+Building Collapse,"Bengaluru Urban, Karnataka",9,0,0,8,Rescue,0,High
+Building Collapse,"Bengaluru Urban, Karnataka",19,0,0,10,Rescue,0,High
+Fire,"Surat, Gujarat",38,4,1,1,Rescue; Medical assistance,1,Critical
+Landslide,"Chikkamagaluru, Karnataka",8,2,0,4,Rescue; Debris removal; Medical assistance,1,Critical
+Earthquake,"Nuwakot, Nepal",8,8,0,0,Rescue; Medical assistance,0,High
+Landslide,"Kodagu, Karnataka",12,1,1,3,Rescue; Medical assistance,1,Critical
+Building Collapse,"Mysuru, Karnataka",30,0,0,10,Rescue; Debris removal,0,High
+Earthquake,"Gaziantep, Turkiye",11,0,0,6,Rescue; First aid,0,High
+Road Accident,"Belagavi, Karnataka",21,1,0,0,Medical assistance,0,Medium
+Road Accident,"Dakshina Kannada, Karnataka",3,1,0,0,Medical assistance,0,Medium
+Earthquake,"Gaziantep, Turkiye",5,3,0,5,Rescue; Medical assistance,1,Critical
+Building Collapse,"Uttarkashi, Uttarakhand",40,0,0,32,Rescue; Debris removal; Medical assistance,0,High
+Fire,"Vadodara, Gujarat",44,1,1,7,Rescue; Medical assistance,0,Critical
+Road Accident,"Dakshina Kannada, Karnataka",31,1,0,0,Medical assistance,0,Medium
+Road Accident,"Udupi, Karnataka",19,1,0,0,Medical assistance,0,Medium
+Building Collapse,"Chamoli, Uttarakhand",20,0,0,12,Rescue; Debris removal,0,High
+Building Collapse,"Chamoli, Uttarakhand",29,0,0,26,Rescue; Debris removal,0,High
+Road Accident,"Tumakuru, Karnataka",11,4,0,0,Medical assistance,1,Critical
+Road Accident,"Tumakuru, Karnataka",19,1,0,0,Medical assistance,0,Medium
+Road Accident,"Tumakuru, Karnataka",23,1,0,0,Medical assistance,0,Medium
+Building Collapse,"Bengaluru Urban, Karnataka",14,0,0,10,Rescue,0,High
+Fire,"Surat, Gujarat",13,2,1,6,Rescue; First aid,0,Critical
+Road Accident,"Udupi, Karnataka",35,6,0,2,Rescue; Medical assistance,0,Critical
+Building Collapse,"Chamoli, Uttarakhand",23,0,0,12,Rescue; Medical assistance,0,High
+Building Collapse,"Rudraprayag, Uttarakhand",29,0,0,26,Rescue,0,High
+Building Collapse,"Mangaluru, Karnataka",27,0,0,8,Rescue; Medical assistance,0,High
+Earthquake,"Kahramanmaras, Turkiye",10,3,1,2,Rescue; Debris removal; First aid,0,Critical
+Landslide,"Uttara Kannada, Karnataka",7,1,0,4,Rescue; Debris removal; First aid,0,Critical
+Fire,"Ahmedabad, Gujarat",15,4,1,0,Rescue; Medical assistance,1,Critical
+Road Accident,"Udupi, Karnataka",31,1,0,0,Medical assistance,0,Medium
+Earthquake,"Kahramanmaras, Turkiye",10,0,0,6,Rescue; Medical assistance,0,High
+Building Collapse,"Uttarkashi, Uttarakhand",39,0,0,36,Rescue; Debris removal,0,High
+Flood,"Mangaluru, Karnataka",6,0,0,0,Shelter; Other relief assistance,0,Medium
+Road Accident,"Hassan, Karnataka",42,1,0,0,Medical assistance,0,Medium
+Landslide,"Uttara Kannada, Karnataka",8,0,0,0,Shelter,0,Medium
+Road Accident,"Tumakuru, Karnataka",5,1,0,0,Medical assistance,0,Medium
+Road Accident,"Dakshina Kannada, Karnataka",35,7,0,2,Rescue; Medical assistance,0,Critical
+Building Collapse,"Rudraprayag, Uttarakhand",35,0,0,26,Rescue; Debris removal; Medical assistance,0,High
+Landslide,"Chikkamagaluru, Karnataka",11,0,1,2,Rescue,0,Critical
+Road Accident,"Tumakuru, Karnataka",35,6,0,1,Rescue; Medical assistance,1,Critical
+Road Accident,"Chitradurga, Karnataka",8,1,0,0,Medical assistance,0,Medium
+Industrial Accident,"Visakhapatnam, Andhra Pradesh",38,4,0,0,Evacuation; Medical assistance,0,High
+Building Collapse,"Rudraprayag, Uttarakhand",40,0,0,23,Rescue; Debris removal; First aid,0,High
+Building Collapse,"Rudraprayag, Uttarakhand",33,0,0,29,Rescue; Debris removal,0,High
+Building Collapse,"Uttarkashi, Uttarakhand",36,0,0,23,Rescue; Debris removal,0,High
+Road Accident,"Hassan, Karnataka",21,1,0,0,Medical assistance,0,Medium
+Road Accident,"Udupi, Karnataka",45,6,0,3,Rescue; First aid,0,Critical
+Earthquake,"Dhading, Nepal",11,8,0,0,First aid,0,High
+Road Accident,"Hassan, Karnataka",37,1,0,0,Medical assistance,0,Medium
+Earthquake,"Gaziantep, Turkiye",14,1,1,6,Rescue; Debris removal; Medical assistance,1,Critical
+Road Accident,"Hassan, Karnataka",35,7,0,0,Medical assistance,1,Critical
+Earthquake,"Gaziantep, Turkiye",8,3,1,2,Rescue; Medical assistance,1,Critical
+Earthquake,"Ramechhap, Nepal",22,16,0,0,Evacuation; First aid; Shelter,0,High
+Building Collapse,"Chamoli, Uttarakhand",16,0,0,12,Rescue,0,High
+Earthquake,"Gaziantep, Turkiye",7,4,0,4,Rescue; Debris removal; Medical assistance,1,Critical
+Flood,"Udupi, Karnataka",10,0,0,0,Other relief assistance,0,Medium
+Flood,"Bantwal, Dakshina Kannada, Karnataka",4,0,0,0,Shelter,0,Medium
+Road Accident,"Belagavi, Karnataka",23,8,0,1,Rescue; Medical assistance,1,Critical
+Earthquake,"Gaziantep, Turkiye",7,4,1,4,Rescue; Debris removal; Medical assistance,1,Critical
+Flood,"Bantwal, Dakshina Kannada, Karnataka",3,0,0,0,Shelter; Other relief assistance,0,Medium
+Fire,"Ahmedabad, Gujarat",35,6,1,5,Rescue; Medical assistance,1,Critical
+Landslide,"Uttara Kannada, Karnataka",13,0,0,0,Food; Shelter,0,Medium
+Fire,"Surat, Gujarat",30,3,1,7,Rescue; Medical assistance,1,Critical
+Landslide,"Kodagu, Karnataka",21,0,0,0,Food; Shelter,0,Medium
+Earthquake,"Hatay, Turkiye",6,0,0,6,Rescue,0,High
+Earthquake,"Dolakha, Nepal",29,20,0,0,Medical assistance; First aid,0,High
+Earthquake,"Dhading, Nepal",22,12,0,0,First aid,0,High
+Road Accident,"Udupi, Karnataka",40,1,0,0,Medical assistance,0,Medium
+Road Accident,"Chitradurga, Karnataka",18,6,1,2,Rescue; First aid,0,Critical
+Building Collapse,"Uttarkashi, Uttarakhand",32,0,0,29,Rescue; Debris removal; First aid,0,High
+Fire,"Surat, Gujarat",22,1,1,4,Rescue; First aid,0,Critical
+Road Accident,"Belagavi, Karnataka",36,1,0,0,Medical assistance,0,Medium
+Road Accident,"Chitradurga, Karnataka",20,8,0,2,Rescue; First aid,0,Critical
+Landslide,"Kodagu, Karnataka",7,0,0,0,Food,0,Medium
+Flood,"Mangaluru, Karnataka",4,0,0,0,Other relief assistance,0,Medium
+Fire,"Ahmedabad, Gujarat",28,2,1,7,Rescue; Medical assistance,1,Critical
+Road Accident,"Hassan, Karnataka",30,1,0,0,Medical assistance,0,Medium
+Building Collapse,"Mysuru, Karnataka",32,0,0,10,Rescue; First aid,0,High
+Landslide,"Uttara Kannada, Karnataka",8,3,1,4,Rescue; Medical assistance,1,Critical
+Landslide,"Chikkamagaluru, Karnataka",16,0,0,0,Shelter,0,Medium
+Earthquake,"Hatay, Turkiye",11,3,1,4,Rescue; First aid,0,Critical
+Building Collapse,"Uttarkashi, Uttarakhand",26,0,0,23,Rescue; Debris removal,0,High
+Earthquake,"Gorkha, Nepal",28,16,0,0,Rescue; Medical assistance; Shelter,0,High
+Building Collapse,"Rudraprayag, Uttarakhand",36,0,0,23,Rescue; Debris removal; Medical assistance,0,High
+Fire,"Surat, Gujarat",10,2,1,5,Rescue; First aid,0,Critical
+Landslide,"Uttara Kannada, Karnataka",11,2,0,3,Rescue; Medical assistance,1,Critical
+Landslide,"Uttara Kannada, Karnataka",8,0,0,4,Rescue; Debris removal,0,High
+Road Accident,"Belagavi, Karnataka",14,5,1,1,Rescue; First aid,0,Critical
+Fire,"Ahmedabad, Gujarat",28,1,1,8,Rescue; Medical assistance,0,Critical
+Fire,"Vadodara, Gujarat",22,4,1,5,Rescue; Medical assistance,1,Critical
+Earthquake,"Kahramanmaras, Turkiye",14,5,1,4,Rescue; Medical assistance,1,Critical
+Building Collapse,"Chamoli, Uttarakhand",29,0,0,12,Rescue; Debris removal; First aid,0,High
+Road Accident,"Hassan, Karnataka",11,1,0,0,Medical assistance,0,Medium
+Earthquake,"Kahramanmaras, Turkiye",12,0,0,6,Rescue; Debris removal,0,High
+Building Collapse,"Chamoli, Uttarakhand",33,0,0,29,Rescue; Debris removal; First aid,0,High
+Earthquake,"Dhading, Nepal",23,20,0,0,Rescue; First aid; Shelter,0,High
+Building Collapse,"Uttarkashi, Uttarakhand",32,0,0,29,Rescue; Debris removal,0,High
+Building Collapse,"Ballari, Karnataka",22,0,0,8,Rescue,0,High
+Road Accident,"Hassan, Karnataka",29,6,1,1,Rescue; First aid,0,Critical
+Fire,"Vadodara, Gujarat",25,8,1,0,Rescue; Medical assistance,1,Critical
+Landslide,"Kodagu, Karnataka",18,0,0,0,First aid; Shelter,0,Medium
+Road Accident,"Chitradurga, Karnataka",36,1,0,0,Medical assistance,0,Medium
+Landslide,"Uttara Kannada, Karnataka",7,2,0,5,Rescue; Medical assistance,0,Critical
+Building Collapse,"Uttarkashi, Uttarakhand",37,0,0,32,Rescue; First aid,0,High
+Landslide,"Uttara Kannada, Karnataka",10,1,1,5,Rescue; Debris removal; Medical assistance,1,Critical
+Road Accident,"Tumakuru, Karnataka",34,8,1,1,Rescue; First aid,0,Critical
+Landslide,"Kodagu, Karnataka",43,0,0,0,Food; Shelter,0,Medium
+Road Accident,"Udupi, Karnataka",6,1,0,0,Medical assistance,0,Medium
+Road Accident,"Belagavi, Karnataka",41,5,0,1,Rescue; Medical assistance,0,Critical
+Landslide,"Kodagu, Karnataka",35,0,0,0,Food; Shelter,0,Medium
+Road Accident,"Hassan, Karnataka",22,4,0,3,Rescue; First aid,0,Critical
+Flood,"Bantwal, Dakshina Kannada, Karnataka",9,0,0,0,Other relief assistance,0,Medium
+Fire,"Surat, Gujarat",17,1,1,2,Rescue; First aid,0,Critical
+Road Accident,"Tumakuru, Karnataka",1,1,0,0,Medical assistance,0,Medium
+Fire,"Ahmedabad, Gujarat",40,2,1,3,Rescue; First aid,0,Critical
+Flood,"Udupi, Karnataka",4,0,0,0,First aid; Other relief assistance,0,Medium
+Road Accident,"Udupi, Karnataka",38,5,0,3,Rescue; First aid,0,Critical
+Flood,"Bantwal, Dakshina Kannada, Karnataka",9,0,0,0,Shelter; Other relief assistance,0,Medium
+Landslide,"Kodagu, Karnataka",8,1,1,4,Rescue; Debris removal; Medical assistance,1,Critical
+Flood,"Mangaluru, Karnataka",6,0,0,0,Other relief assistance,0,Medium
+Flood,"Udupi, Karnataka",8,0,0,0,Shelter,0,Medium
+Road Accident,"Udupi, Karnataka",35,1,0,0,Medical assistance,0,Medium
+Road Accident,"Belagavi, Karnataka",39,7,0,1,Rescue; Medical assistance,0,Critical
+Flood,"Mangaluru, Karnataka",7,0,0,0,Other relief assistance,0,Medium
+Flood,"Bantwal, Dakshina Kannada, Karnataka",6,0,0,0,Other relief assistance,0,Medium
+Fire,"Surat, Gujarat",10,5,1,0,Rescue; Medical assistance,1,Critical
+Fire,"Surat, Gujarat",12,2,1,7,Rescue; Medical assistance,0,Critical
+Landslide,"Uttara Kannada, Karnataka",11,1,0,3,Rescue; Medical assistance,0,Critical
+Road Accident,"Chitradurga, Karnataka",35,7,1,1,Rescue; Medical assistance,0,Critical
+Road Accident,"Belagavi, Karnataka",19,1,0,0,Medical assistance,0,Medium
+Flood,"Port Arthur, Texas, USA",4,1,1,0,Rescue; First aid,0,High
+Earthquake,"Gaziantep, Turkiye",9,5,1,2,Rescue; Medical assistance,1,Critical
+Fire,"Ahmedabad, Gujarat",30,5,1,7,Rescue; Medical assistance,1,Critical
+Road Accident,"Udupi, Karnataka",30,1,0,0,Medical assistance,0,Medium
+Earthquake,"Kahramanmaras, Turkiye",12,2,1,6,Rescue; Debris removal; Medical assistance,1,Critical
+Landslide,"Uttara Kannada, Karnataka",10,0,0,4,Rescue; Medical assistance,0,High
+Road Accident,"Udupi, Karnataka",36,1,0,0,Medical assistance,0,Medium
+Landslide,"Hassan, Karnataka",42,0,0,0,Food,0,Medium
+Earthquake,"Kahramanmaras, Turkiye",13,0,0,6,Rescue; First aid,0,High
+Road Accident,"Chitradurga, Karnataka",18,1,0,0,Medical assistance,0,Medium
+Road Accident,"Chitradurga, Karnataka",26,1,0,0,Medical assistance,0,Medium
+Road Accident,"Tumakuru, Karnataka",21,7,0,3,Rescue; Medical assistance,1,Critical
+Landslide,"Kodagu, Karnataka",8,0,0,2,Rescue,0,High
+Landslide,"Hassan, Karnataka",46,0,0,0,Food,0,Medium
+Earthquake,"Hatay, Turkiye",14,5,0,3,Rescue; Medical assistance,1,Critical
+Earthquake,"Dolakha, Nepal",21,16,0,0,Evacuation; First aid; Shelter,0,High
+Earthquake,"Dhading, Nepal",28,20,0,0,Medical assistance; Shelter,0,High
+Road Accident,"Belagavi, Karnataka",37,1,0,0,Medical assistance,0,Medium
+Road Accident,"Tumakuru, Karnataka",37,7,0,3,Rescue; First aid,0,Critical
+Landslide,"Chikkamagaluru, Karnataka",48,0,0,0,Food; Shelter,0,Medium
+Road Accident,"Udupi, Karnataka",28,1,0,0,Medical assistance,0,Medium
+Landslide,"Uttara Kannada, Karnataka",5,2,0,2,Rescue; Debris removal; Medical assistance,1,Critical
+Landslide,"Chikkamagaluru, Karnataka",33,0,0,0,Food; Shelter,0,Medium
+Earthquake,"Kahramanmaras, Turkiye",12,4,1,3,Rescue; Medical assistance,1,Critical
+Road Accident,"Belagavi, Karnataka",41,1,0,0,Medical assistance,0,Medium
+Landslide,"Uttara Kannada, Karnataka",6,3,0,3,Rescue; Debris removal; Medical assistance,1,Critical
+Industrial Accident,"Raigarh, Chhattisgarh",12,4,0,0,First aid,0,High
+Road Accident,"Tumakuru, Karnataka",9,1,0,0,Medical assistance,0,Medium
+Flood,"Udupi, Karnataka",4,0,0,0,Other relief assistance,0,Medium
+Flood,"Bantwal, Dakshina Kannada, Karnataka",6,0,0,0,Shelter,0,Medium
+Landslide,"Kodagu, Karnataka",4,0,0,2,Rescue; Debris removal; Medical assistance,0,High
+Road Accident,"Chitradurga, Karnataka",2,1,0,0,Medical assistance,0,Medium
+Building Collapse,"Rudraprayag, Uttarakhand",27,0,0,12,Rescue; Debris removal,0,High
+Earthquake,"Dhading, Nepal",30,12,0,0,First aid,0,High
+Earthquake,"Gaziantep, Turkiye",12,4,0,2,Rescue; Medical assistance,1,Critical
+Earthquake,"Sindhupalchok, Nepal",20,16,0,0,Medical assistance,0,High
+Industrial Accident,"Visakhapatnam, Andhra Pradesh",26,4,0,0,First aid,0,High
+Building Collapse,"Uttarkashi, Uttarakhand",39,0,0,32,Rescue; Debris removal; First aid,0,High
+Landslide,"Chikkamagaluru, Karnataka",6,0,0,4,Rescue; Debris removal,0,High
+Flood,"Mangaluru, Karnataka",5,0,0,0,Other relief assistance,0,Medium
+Road Accident,"Tumakuru, Karnataka",33,1,0,0,Medical assistance,0,Medium
+Road Accident,"Dakshina Kannada, Karnataka",39,1,0,0,Medical assistance,0,Medium
+Building Collapse,"Mysuru, Karnataka",10,0,0,10,Rescue; Debris removal,0,High
+Road Accident,"Hassan, Karnataka",31,1,0,0,Medical assistance,0,Medium
+Landslide,"Chikkamagaluru, Karnataka",11,2,1,2,Rescue; Debris removal; Medical assistance,1,Critical
+Road Accident,"Tumakuru, Karnataka",22,1,0,0,Medical assistance,0,Medium
+Road Accident,"Dakshina Kannada, Karnataka",14,1,0,0,Medical assistance,0,Medium
+Road Accident,"Udupi, Karnataka",27,1,0,0,Medical assistance,0,Medium
+Fire,"Vadodara, Gujarat",28,6,1,0,Rescue; Medical assistance,1,Critical
+Industrial Accident,"Visakhapatnam, Andhra Pradesh",13,4,0,0,First aid,0,High
+Landslide,"Kodagu, Karnataka",4,0,0,0,Food,0,Medium
+Earthquake,"Sindhupalchok, Nepal",14,12,0,0,First aid; Medical assistance,0,High
+Earthquake,"Gorkha, Nepal",24,20,0,0,Evacuation; First aid,0,High
+Landslide,"Kodagu, Karnataka",10,2,1,4,Rescue; Debris removal; Medical assistance,1,Critical
+Earthquake,"Kahramanmaras, Turkiye",10,1,0,6,Rescue; Medical assistance,1,Critical
+Earthquake,"Kahramanmaras, Turkiye",11,3,0,5,Rescue; First aid,0,Critical
+Flood,"Udupi, Karnataka",8,0,0,0,First aid; Other relief assistance,0,Medium
+Fire,"Vadodara, Gujarat",34,2,1,8,Rescue; First aid,0,Critical
+Flood,"Houston, Texas, USA",6,1,1,0,Rescue; First aid,0,High
+Road Accident,"Udupi, Karnataka",24,5,1,3,Rescue; Medical assistance,0,Critical
+Road Accident,"Udupi, Karnataka",14,1,0,0,Medical assistance,0,Medium
+Building Collapse,"Uttarkashi, Uttarakhand",36,0,0,26,Rescue; Debris removal; First aid,0,High
+Flood,"Udupi, Karnataka",5,0,0,0,Shelter; Other relief assistance,0,Medium
+Landslide,"Uttara Kannada, Karnataka",23,0,0,0,Food; Shelter,0,Medium
+Earthquake,"Dhading, Nepal",18,8,0,0,First aid,0,High
+Flood,"Bantwal, Dakshina Kannada, Karnataka",8,0,0,0,Other relief assistance,0,Medium
+Landslide,"Uttara Kannada, Karnataka",3,1,0,2,Rescue; Medical assistance,1,Critical
+Flood,"Bantwal, Dakshina Kannada, Karnataka",10,0,0,0,Shelter; Other relief assistance,0,Medium
+Flood,"Port Arthur, Texas, USA",6,1,1,0,Rescue; First aid,0,High
+Landslide,"Hassan, Karnataka",42,0,0,0,Food; Shelter,0,Medium
+Building Collapse,"Uttarkashi, Uttarakhand",39,0,0,36,Rescue; First aid,0,High
+Earthquake,"Nuwakot, Nepal",20,12,0,0,First aid,0,High
+Earthquake,"Hatay, Turkiye",10,3,0,6,Rescue; First aid,0,Critical
+Fire,"Surat, Gujarat",28,1,1,6,Rescue; First aid,0,Critical
+Road Accident,"Belagavi, Karnataka",18,1,0,0,Medical assistance,0,Medium
