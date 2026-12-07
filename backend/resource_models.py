@@ -1,6 +1,10 @@
 """Member 4 models: alerts, inventory, allocation history, shortages, responders."""
-from datetime import datetime
+from datetime import datetime, timezone
 from extensions import db
+
+
+def utcnow():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 class SachetAlert(db.Model):
@@ -13,7 +17,7 @@ class SachetAlert(db.Model):
     link = db.Column(db.String(500))
     severity = db.Column(db.Integer, default=2)  # 1 (low) .. 5 (extreme)
     published_at = db.Column(db.DateTime)
-    fetched_at = db.Column(db.DateTime, default=datetime.utcnow)
+    fetched_at = db.Column(db.DateTime, default=utcnow)
 
     def to_dict(self):
         return {
@@ -34,7 +38,7 @@ class InventoryItem(db.Model):
     location_name = db.Column(db.String(200))
     lat = db.Column(db.Float, nullable=False)
     lon = db.Column(db.Float, nullable=False)
-    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=utcnow, onupdate=utcnow)
 
     def to_dict(self):
         return {c.name: getattr(self, c.name) for c in self.__table__.columns
@@ -50,11 +54,11 @@ class AllocationRecord(db.Model):
     quantity = db.Column(db.Integer)
     score = db.Column(db.Float)
     distance_km = db.Column(db.Float)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=utcnow)
 
     def to_dict(self):
         d = {c.name: getattr(self, c.name) for c in self.__table__.columns}
-        d["created_at"] = self.created_at.isoformat()
+        d["created_at"] = self.created_at.isoformat() if self.created_at else None
         return d
 
 
@@ -67,11 +71,11 @@ class Shortage(db.Model):
     allocated = db.Column(db.Integer)
     shortfall = db.Column(db.Integer)
     resolved = db.Column(db.Boolean, default=False)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=utcnow)
 
     def to_dict(self):
         d = {c.name: getattr(self, c.name) for c in self.__table__.columns}
-        d["created_at"] = self.created_at.isoformat()
+        d["created_at"] = self.created_at.isoformat() if self.created_at else None
         return d
 
 
@@ -95,13 +99,13 @@ class Assignment(db.Model):
     request_id = db.Column(db.Integer, index=True)
     responder_id = db.Column(db.Integer, db.ForeignKey("responders.id"))
     status = db.Column(db.String(20), default="notified")
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
-    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=utcnow)
+    updated_at = db.Column(db.DateTime, default=utcnow, onupdate=utcnow)
 
     def to_dict(self):
         return {"id": self.id, "request_id": self.request_id,
                 "responder_id": self.responder_id, "status": self.status,
-                "updated_at": self.updated_at.isoformat()}
+                "updated_at": self.updated_at.isoformat() if self.updated_at else None}
 
 
 class ResponderNotification(db.Model):
@@ -110,8 +114,8 @@ class ResponderNotification(db.Model):
     responder_id = db.Column(db.Integer, db.ForeignKey("responders.id"), index=True)
     message = db.Column(db.String(500))
     is_read = db.Column(db.Boolean, default=False)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=utcnow)
 
     def to_dict(self):
         return {"id": self.id, "message": self.message, "is_read": self.is_read,
-                "created_at": self.created_at.isoformat()}
+                "created_at": self.created_at.isoformat() if self.created_at else None}

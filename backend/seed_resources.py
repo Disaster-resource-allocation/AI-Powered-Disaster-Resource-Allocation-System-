@@ -43,19 +43,23 @@ RESPONDERS = [
 
 
 def seed():
-    for model in (ResponderNotification, Assignment, AllocationRecord, Shortage,
-                  Responder, InventoryItem):
-        model.query.delete()
+    try:
+        for model in (ResponderNotification, Assignment, AllocationRecord, Shortage,
+                      Responder, InventoryItem):
+            model.query.delete()
 
-    for name, cat, unit, qty, depot in INVENTORY:
-        lat, lon = DEPOTS[depot]
-        db.session.add(InventoryItem(name=name, category=cat, unit=unit,
-                                     total_quantity=qty, available_quantity=qty,
-                                     location_name=depot, lat=lat, lon=lon))
-    for name, phone, city in RESPONDERS:
-        lat, lon = DEPOTS[city]
-        db.session.add(Responder(name=name, phone=phone, lat=lat, lon=lon))
-    db.session.commit()
+        for name, cat, unit, qty, depot in INVENTORY:
+            lat, lon = DEPOTS[depot]
+            db.session.add(InventoryItem(name=name, category=cat, unit=unit,
+                                         total_quantity=qty, available_quantity=qty,
+                                         location_name=depot, lat=lat, lon=lon))
+        for name, phone, city in RESPONDERS:
+            lat, lon = DEPOTS[city]
+            db.session.add(Responder(name=name, phone=phone, lat=lat, lon=lon))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
     print(f"Seeded {len(INVENTORY)} inventory items and {len(RESPONDERS)} responders.")
 
 
