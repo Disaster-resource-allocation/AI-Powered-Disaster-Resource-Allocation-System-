@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlparse
 import requests
 
 from extensions import db
-from resource_models import SachetAlert
+from models import SachetAlert
 
 # Verify this URL on https://sachet.ndma.gov.in (RSS section); override via env var if it differs.
 SACHET_RSS_URL = os.getenv(
@@ -196,13 +196,37 @@ def ingest_alerts(items=None):
 
         seen_guids.add(guid)
         seen_fps.add(fp)
+        # same title published within 2 days -> flag for coordinator review (not dropped)
+        similar = (SachetAlert.query
+                   .filter(db.func.lower(SachetAlert.title) == title.lower(),
+                           SachetAlert.published_at >= published - timedelta(days=2),
+                           SachetAlert.published_at <= published + timedelta(days=2))
+                   .first())
         db.session.add(SachetAlert(
             guid=guid, fingerprint=fp, title=title,
             description=description, link=link,
             severity=detect_severity(f"{title} {description}"),
             published_at=published,
+            possible_duplicate_of=similar.id if similar else None,
         ))
         stats["saved"] += 1
 
     db.session.commit()
     return stats
+
+
+def auto_fetch_loop(app, minutes):
+    """Optional background refresh (AUTO_FETCH_ALERTS=1). Runs in a daemon thread."""
+    import threading
+    import time
+
+    def run():
+        while True:
+            with app.app_context():
+                try:
+                    ingest_alerts()
+                except Exception:  # network problems must not kill the thread
+                    db.session.rollback()
+            time.sleep(minutes * 60)
+
+    threading.Thread(target=run, daemon=True, name="sachet-fetch").start()
