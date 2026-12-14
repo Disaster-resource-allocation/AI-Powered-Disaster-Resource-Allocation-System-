@@ -107,3 +107,4 @@ export default function ProtectedRoute({ requiredRole, children }) {
   }
 
   return typeof children === 'function' ? children(session) : children
+}

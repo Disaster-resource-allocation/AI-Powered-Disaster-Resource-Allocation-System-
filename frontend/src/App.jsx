@@ -268,6 +268,7 @@ function formatSubmissionTimestamp(date) {
 
 export default function App() {
   const [formData, setFormData] = useState(INITIAL_FORM_STATE)
+  const [isFormOpen, setIsFormOpen] = useState(false)
   const [formOptions, setFormOptions] = useState({ disaster_types: [], assistance: [] })
   const [formOptionsError, setFormOptionsError] = useState('')
   const [selectedCoordinates, setSelectedCoordinates] = useState(null)
@@ -600,6 +601,7 @@ export default function App() {
       setCoordinatorTracking({ received: true, viewed: false })
       setSavedLocally(false)
       setShowNotification(true)
+      setIsFormOpen(false)
       suppressLocationFetchRef.current = false
       setFormData(INITIAL_FORM_STATE)
       setSelectedCoordinates(null)
@@ -894,12 +896,27 @@ export default function App() {
             </div>
           )}
 
-          {formOptionsError && (
-            <div className="error-text" role="alert">
-              <AlertCircle size={14} aria-hidden="true" />
-              {formOptionsError}
+          {!isFormOpen && (
+            <div className="report-form" style={{ alignItems: 'center' }}>
+              <button
+                type="button"
+                className="btn btn-emergency"
+                onClick={() => setIsFormOpen(true)}
+              >
+                <Siren size={17} aria-hidden="true" />
+                {submittedReport ? 'Submit Another Report' : 'File an Emergency Report'}
+              </button>
             </div>
           )}
+
+          {isFormOpen && (
+            <>
+              {formOptionsError && (
+                <div className="error-text" role="alert">
+                  <AlertCircle size={14} aria-hidden="true" />
+                  {formOptionsError}
+                </div>
+              )}
 
           <form className="report-form" onSubmit={handleSubmit} noValidate>
             {/* Section 1: Incident Details */}
@@ -1556,7 +1573,10 @@ export default function App() {
               </button>
             </div>
           </form>
+            </>
+          )}
         </section>
       </div>
     </main>
   )
+}

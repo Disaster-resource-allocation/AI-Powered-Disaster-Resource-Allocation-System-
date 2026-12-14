@@ -445,7 +445,7 @@ export async function fetchFormOptions() {
 }
 
 export async function submitEmergencyRequest(payload) {
-  const { data } = await apiClient.post('/requests', payload)
+  const { data } = await apiClient.post('/requests', payload, { timeout: 30000 })
   return data
 }
 
