@@ -92,6 +92,7 @@ export default function CoordinatorDashboard({ session }) {
   // Allocations sub-mode: 'resources' | 'nearest'
   const [allocViewMode, setAllocViewMode] = useState(IS_BACKEND_ENABLED ? 'resources' : 'nearest')
   const [activeAllocationId, setActiveAllocationId] = useState(501)
+  const [generatingAllocationId, setGeneratingAllocationId] = useState(null)
   const [editingAllocation, setEditingAllocation] = useState(false)
   const [allocLinesDraft, setAllocLinesDraft] = useState([])
   const [assignTargetRequestId, setAssignTargetRequestId] = useState(null)
@@ -163,7 +164,7 @@ export default function CoordinatorDashboard({ session }) {
     }
     syncState()
     window.addEventListener('storage', syncState)
-    const timer = window.setInterval(syncState, 30000)
+    const timer = window.setInterval(syncState, 20 * 60 * 1000)
     return () => {
       active = false
       window.removeEventListener('storage', syncState)
@@ -250,6 +251,7 @@ export default function CoordinatorDashboard({ session }) {
     : []
 
   useEffect(() => {
+    if (IS_BACKEND_ENABLED && !opsState.backendConnected) return
     if (selectedRequestIdForSuggestions == null) return
     let active = true
     disasterApi
@@ -265,7 +267,7 @@ export default function CoordinatorDashboard({ session }) {
     return () => {
       active = false
     }
-  }, [selectedRequestIdForSuggestions, showToast])
+  }, [opsState.backendConnected, selectedRequestIdForSuggestions, showToast])
 
   const filteredAlerts = useMemo(() => {
     if (alertTab === 'all') return alerts
@@ -294,6 +296,9 @@ export default function CoordinatorDashboard({ session }) {
       resourceAllocations[0] ||
       null,
     [activeAllocationId, resourceAllocations]
+  )
+  const hasProposedAllocation = Boolean(
+    currentAllocation?.lines.some((line) => line.status === 'proposed')
   )
 
   const filteredResponders = useMemo(() => {
@@ -458,14 +463,18 @@ export default function CoordinatorDashboard({ session }) {
   }
 
   const handleGetAllocationRecommendation = async (inc) => {
+    setGeneratingAllocationId(inc.id)
     try {
       const res = await disasterApi.generateAllocationForIncident(inc.id, session.user.name)
       setOpsState((prev) => ({ ...prev, ...res.state }))
       setActiveAllocationId(res.allocationId)
       setAllocViewMode('resources')
       setActiveTab('allocations')
+      showToast('success', 'Recommendation generated. Opening Allocations.')
     } catch (error) {
       showToast('error', error.message || 'Unable to generate an allocation recommendation.')
+    } finally {
+      setGeneratingAllocationId(null)
     }
   }
 
@@ -525,7 +534,7 @@ export default function CoordinatorDashboard({ session }) {
     { id: 'alerts', label: 'Alerts', icon: AlertTriangle, count: metrics.pendingAlerts },
     { id: 'requests', label: 'Requests', icon: ClipboardList, count: metrics.pendingRequests },
     { id: 'incidents', label: 'Incidents', icon: ShieldAlert, count: metrics.activeIncidents, countTone: 'blue' },
-    { id: 'allocations', label: 'Allocations', icon: Navigation, count: metrics.approvedReady, countTone: 'blue' },
+    { id: 'allocations', label: 'Allocations', icon: Navigation, count: resourceAllocations.length, countTone: 'blue' },
     { id: 'inventory', label: 'Inventory', icon: Boxes, count: metrics.lowStockCount },
     { id: 'responders', label: 'Responders', icon: Users },
     { id: 'history', label: 'History', icon: History },
@@ -1384,9 +1393,12 @@ export default function CoordinatorDashboard({ session }) {
             <button
               type="button"
               className="dash-btn dash-btn--primary"
+              disabled={generatingAllocationId === selectedIncident.id}
               onClick={() => handleGetAllocationRecommendation(selectedIncident)}
             >
-              Get allocation recommendation
+              {generatingAllocationId === selectedIncident.id
+                ? 'Generating recommendation...'
+                : 'Get allocation recommendation'}
             </button>
             <button
               type="button"
@@ -1441,8 +1453,7 @@ export default function CoordinatorDashboard({ session }) {
               onToast={showToast}
               actorName={session.user.name}
             />
-          ) : (
-            currentAllocation && (
+          ) : currentAllocation ? (
               <div className="card-stack">
                 <section className="dash-panel">
                   <div className="dash-panel-header">
@@ -1534,48 +1545,71 @@ export default function CoordinatorDashboard({ session }) {
 
                   <section className="dash-panel">
                     <div className="dash-panel-header">
-                      <h3 className="dash-panel-title">Responders to assign</h3>
+                      <h3 className="dash-panel-title">
+                        {IS_BACKEND_ENABLED && !hasProposedAllocation
+                          ? 'Assigned responders'
+                          : 'Responders to assign'}
+                      </h3>
                     </div>
                     <div className="dash-panel-body card-stack">
-                      {(currentAllocation.suggestedResponders || responders).map((r) => {
-                        const checked = (currentAllocation.selectedResponderIds || []).includes(r.id)
-                        return (
-                          <label
-                            key={r.id}
-                            style={{
-                              display: 'flex',
-                              justifyContent: 'space-between',
-                              alignItems: 'center',
-                              cursor: 'pointer',
-                              fontSize: '0.88rem',
-                            }}
-                          >
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={() => {
-                                  const nextIds = checked
-                                    ? currentAllocation.selectedResponderIds.filter((id) => id !== r.id)
-                                    : [...(currentAllocation.selectedResponderIds || []), r.id]
-                                  setOpsState((prev) => ({
-                                    ...prev,
-                                    resourceAllocations: prev.resourceAllocations.map((a) =>
-                                      a.id === currentAllocation.id
-                                        ? { ...a, selectedResponderIds: nextIds }
-                                        : a
-                                    ),
-                                  }))
+                      {IS_BACKEND_ENABLED && !hasProposedAllocation ? (
+                        (currentAllocation.assignments || []).length > 0
+                          ? currentAllocation.assignments.map((assignment) => (
+                              <div
+                                key={assignment.id}
+                                style={{
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  alignItems: 'center',
+                                  fontSize: '0.88rem',
                                 }}
-                              />
-                              <span>
-                                <strong>{r.name}</strong> · {r.type} · {r.distanceKm} km
+                              >
+                                <strong>{assignment.responder_name}</strong>
+                                <StatusBadge status={assignment.status} />
+                              </div>
+                            ))
+                          : <p>No responders have been assigned.</p>
+                      ) : (
+                        (currentAllocation.suggestedResponders || responders).map((r) => {
+                          const checked = (currentAllocation.selectedResponderIds || []).includes(r.id)
+                          return (
+                            <label
+                              key={r.id}
+                              style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                cursor: 'pointer',
+                                fontSize: '0.88rem',
+                              }}
+                            >
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => {
+                                    const nextIds = checked
+                                      ? currentAllocation.selectedResponderIds.filter((id) => id !== r.id)
+                                      : [...(currentAllocation.selectedResponderIds || []), r.id]
+                                    setOpsState((prev) => ({
+                                      ...prev,
+                                      resourceAllocations: prev.resourceAllocations.map((a) =>
+                                        a.id === currentAllocation.id
+                                          ? { ...a, selectedResponderIds: nextIds }
+                                          : a
+                                      ),
+                                    }))
+                                  }}
+                                />
+                                <span>
+                                  <strong>{r.name}</strong> · {r.type} · {r.distanceKm} km
+                                </span>
                               </span>
-                            </span>
-                            <StatusBadge status={r.availability} />
-                          </label>
-                        )
-                      })}
+                              <StatusBadge status={r.availability} />
+                            </label>
+                          )
+                        })
+                      )}
                     </div>
                   </section>
                 </div>
@@ -1584,7 +1618,7 @@ export default function CoordinatorDashboard({ session }) {
                   <button
                     type="button"
                     className="dash-btn dash-btn--primary"
-                    disabled={IS_BACKEND_ENABLED && !currentAllocation.lines.some((line) => line.status === 'proposed')}
+                    disabled={IS_BACKEND_ENABLED && !hasProposedAllocation}
                     onClick={() => handleAllocationAction('approve')}
                   >
                     Approve allocation
@@ -1612,13 +1646,31 @@ export default function CoordinatorDashboard({ session }) {
                   <button
                     type="button"
                     className="dash-btn dash-btn--danger"
+                    disabled={IS_BACKEND_ENABLED && !hasProposedAllocation}
+                    title={
+                      IS_BACKEND_ENABLED && !hasProposedAllocation
+                        ? 'Only pending recommendations can be discarded.'
+                        : undefined
+                    }
                     onClick={() => handleAllocationAction('discard')}
                   >
                     Discard
                   </button>
                 </div>
               </div>
-            )
+          ) : (
+            <section className="dash-panel">
+              <div className="dash-panel-body" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                <p>No active incidents are available for allocation.</p>
+                <button
+                  type="button"
+                  className="dash-btn dash-btn--primary"
+                  onClick={() => setActiveTab('incidents')}
+                >
+                  Go to Incidents
+                </button>
+              </div>
+            </section>
           )}
         </div>
       )}

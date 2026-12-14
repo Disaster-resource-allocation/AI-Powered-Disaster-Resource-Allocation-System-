@@ -104,7 +104,7 @@ export default function ResponderDashboard({ session }) {
     return {
       newPending: myAssignments.filter((a) => a.responseStatus === 'Pending').length,
       active: myAssignments.filter((a) =>
-        ['Accepted', 'En Route', 'Arrived'].includes(a.missionStatus)
+        ['Accepted', 'In Progress', 'En Route', 'Arrived'].includes(a.missionStatus)
       ).length,
       completed: myAssignments.filter((a) => a.missionStatus === 'Completed').length,
     }
@@ -116,7 +116,7 @@ export default function ResponderDashboard({ session }) {
     }
     if (assignmentBucket === 'active') {
       return myAssignments.filter((a) =>
-        ['Accepted', 'En Route', 'Arrived'].includes(a.missionStatus)
+        ['Accepted', 'In Progress', 'En Route', 'Arrived'].includes(a.missionStatus)
       )
     }
     if (assignmentBucket === 'completed') {
