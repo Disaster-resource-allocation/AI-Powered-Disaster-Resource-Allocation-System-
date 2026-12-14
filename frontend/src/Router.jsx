@@ -5,6 +5,7 @@ import App from './App.jsx'
 import ProtectedRoute from './components/ProtectedRoute.jsx'
 import RoleLoginPage from './components/RoleLoginPage.jsx'
 import CoordinatorDashboard from './pages/CoordinatorDashboard.jsx'
+import ChangePasswordPage from './pages/ChangePasswordPage.jsx'
 import HomePage from './pages/HomePage.jsx'
 import IncidentDetailPage from './pages/IncidentDetailPage.jsx'
 import ResponderDashboard from './pages/ResponderDashboard.jsx'
@@ -67,6 +68,7 @@ export default function AppRouter() {
         <Route path="/emergency-request" element={<VictimIntakeBridge />} />
         <Route path="/track" element={<TrackRequestPage />} />
         <Route path="/incidents/:id" element={<IncidentDetailPage />} />
+        <Route path="/change-password" element={<ChangePasswordPage />} />
 
         <Route path="/login" element={<RoleLoginPage role="staff" />} />
         <Route path="/coordinator/login" element={<RoleLoginPage role="coordinator" />} />

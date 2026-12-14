@@ -19,28 +19,32 @@ function formatTime(iso) {
 
 export default function TrackRequestPage() {
   const [searchParams] = useSearchParams()
-  const [requestId, setRequestId] = useState(() => searchParams.get('id') || 'REQ-1042')
+  const [requestId, setRequestId] = useState(() => searchParams.get('id') || '')
   const [phone, setPhone] = useState('')
   const [result, setResult] = useState(null)
   const [notFound, setNotFound] = useState(false)
+  const [errorMessage, setErrorMessage] = useState('')
+  const [submitting, setSubmitting] = useState(false)
 
   const handleTrack = async (e) => {
     e?.preventDefault()
     setNotFound(false)
-    const found = await disasterApi.trackRequest(requestId, phone)
-    if (!found) {
+    setErrorMessage('')
+    setSubmitting(true)
+    try {
+      const found = await disasterApi.trackRequest(requestId, phone)
+      setResult(found)
+    } catch (error) {
       setResult(null)
       setNotFound(true)
-    } else {
-      setResult(found)
+      setErrorMessage(error.message || 'No request found with that ID and phone number.')
+    } finally {
+      setSubmitting(false)
     }
   }
 
   useEffect(() => {
-    const initialId = searchParams.get('id') || 'REQ-1042'
-    disasterApi.trackRequest(initialId, '').then((found) => {
-      if (found) setResult(found)
-    })
+    setRequestId(searchParams.get('id') || '')
   }, [searchParams])
 
   return (
@@ -89,7 +93,7 @@ export default function TrackRequestPage() {
 
           <div className="auth-field" style={{ marginBottom: 18 }}>
             <label htmlFor="track-phone" className="auth-label">
-              Phone used in the request (optional)
+              Phone used in the request
             </label>
             <input
               id="track-phone"
@@ -99,43 +103,22 @@ export default function TrackRequestPage() {
               placeholder="e.g., 98450 12345"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
+              required
             />
           </div>
 
-          <button type="submit" className="rn-btn-dark">
+          <button type="submit" className="rn-btn-dark" disabled={submitting}>
             <Search size={16} />
-            Track
+            {submitting ? 'Tracking...' : 'Track'}
           </button>
 
-          <div className="rn-demo-chips">
-            <span>Try sample IDs:</span>
-            {['REQ-1042', 'REQ-1034', 'REQ-1028'].map((sample) => (
-              <button
-                key={sample}
-                type="button"
-                className="auth-demo-fill-btn"
-                onClick={() => {
-                  setRequestId(sample)
-                  setPhone('')
-                  disasterApi.trackRequest(sample, '').then((found) => {
-                    if (found) {
-                      setResult(found)
-                      setNotFound(false)
-                    }
-                  })
-                }}
-              >
-                {sample}
-              </button>
-            ))}
-          </div>
         </form>
 
         {notFound && (
           <div className="rn-card" style={{ borderColor: '#fecaca', background: '#fef2f2' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#991b1b' }}>
               <ShieldAlert size={18} />
-              <strong>No matching request found for "{requestId}".</strong>
+              <strong>{errorMessage}</strong>
             </div>
           </div>
         )}
@@ -163,6 +146,10 @@ export default function TrackRequestPage() {
                 {result.badgeLabel}
               </span>
             </div>
+
+            {result.reason && (
+              <p className="rn-track-responder-note">Reason: {result.reason}</p>
+            )}
 
             {result.assignedResponder && (
               <div className="rn-track-responder-note">

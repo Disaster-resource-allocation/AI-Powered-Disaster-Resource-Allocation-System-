@@ -130,6 +130,12 @@ def availability():
     return jsonify(r.to_dict())
 
 
+@bp.get("/availability")
+@role_required("responder")
+def get_availability():
+    return jsonify(_me().to_dict())
+
+
 @bp.get("/notifications")
 @role_required("responder")
 def notifications():

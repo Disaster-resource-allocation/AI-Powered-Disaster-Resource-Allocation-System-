@@ -9,7 +9,10 @@ import {
 } from 'lucide-react'
 
 export function UrgencyBadge({ urgency }) {
-  const normalized = String(urgency || 'Medium').toLowerCase()
+  if (!urgency) {
+    return <span className="badge badge--high">Needs manual review</span>
+  }
+  const normalized = String(urgency).toLowerCase()
   const cls =
     normalized === 'critical'
       ? 'badge--critical'
@@ -22,7 +25,7 @@ export function UrgencyBadge({ urgency }) {
   return (
     <span className={`badge ${cls}`}>
       {normalized === 'critical' && <ShieldAlert size={12} aria-hidden="true" />}
-      {urgency || 'Medium'}
+      {urgency}
     </span>
   )
 }

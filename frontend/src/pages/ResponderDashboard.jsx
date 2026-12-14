@@ -25,7 +25,7 @@ import { clearAuthSession } from '../services/authService.js'
 import { disasterApi } from '../services/disasterApi.js'
 import { loadOpsState } from '../services/disasterStore.js'
 
-const MISSION_STAGES = ['Accepted', 'En Route', 'Arrived', 'Completed']
+const MISSION_STAGES = ['Accepted', 'In Progress', 'Completed']
 
 function formatTime(iso) {
   if (!iso) return '—'
@@ -47,7 +47,7 @@ export default function ResponderDashboard({ session }) {
   const [toast, setToast] = useState(null)
   const [notesDraft, setNotesDraft] = useState({})
 
-  const responderId = Number(session?.user?.id)
+  const responderId = Number(session?.user?.responder_id)
 
   const showToast = useCallback((type, text) => {
     setToast({ type, text })
@@ -74,7 +74,7 @@ export default function ResponderDashboard({ session }) {
     }
     syncState()
     window.addEventListener('storage', syncState)
-    const timer = window.setInterval(syncState, 8000)
+    const timer = window.setInterval(syncState, 30000)
     return () => {
       active = false
       window.removeEventListener('storage', syncState)
@@ -137,9 +137,13 @@ export default function ResponderDashboard({ session }) {
   )
 
   const handleToggleAvailability = async (checked) => {
-    const next = await disasterApi.toggleResponderAvailability(responderId, checked)
-    setOpsState(next)
-    showToast('success', checked ? 'Marked Available for dispatch.' : 'Marked Unavailable.')
+    try {
+      const next = await disasterApi.toggleResponderAvailability(responderId, checked)
+      setOpsState(next)
+      showToast('success', checked ? 'Marked Available for dispatch.' : 'Marked Unavailable.')
+    } catch (error) {
+      showToast('error', error.message || 'Unable to update availability.')
+    }
   }
 
   const handleDecision = async (assignmentId, decision) => {

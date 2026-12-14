@@ -29,6 +29,10 @@ export default function RoleLoginPage({ role = 'coordinator' }) {
   useEffect(() => {
     const existing = getAuthSession()
     if (!existing?.token || !existing?.user?.role) return
+    if (existing.user.must_change_password) {
+      navigate('/change-password', { replace: true })
+      return
+    }
     if (isStaff || existing.user.role === role) {
       navigate(
         existing.user.role === 'coordinator'
@@ -74,12 +78,16 @@ export default function RoleLoginPage({ role = 'coordinator' }) {
         password,
         expectedRole: role,
       })
-      navigate(
-        session.user.role === 'coordinator'
-          ? '/coordinator/dashboard'
-          : '/responder/dashboard',
-        { replace: true }
-      )
+      if (session.user.must_change_password) {
+        navigate('/change-password', { replace: true })
+      } else {
+        navigate(
+          session.user.role === 'coordinator'
+            ? '/coordinator/dashboard'
+            : '/responder/dashboard',
+          { replace: true }
+        )
+      }
     } catch (err) {
       setAuthError(err.message || 'Invalid login credentials.')
     } finally {
@@ -172,7 +180,7 @@ export default function RoleLoginPage({ role = 'coordinator' }) {
                   placeholder={
                     isCoordinator
                       ? 'coordinator@test.com'
-                      : 'RESP-001 or responder1@test.com'
+                      : 'ravi@test.com'
                   }
                   className={`auth-input ${
                     fieldErrors.identifier ? 'auth-input--error' : ''
@@ -270,16 +278,16 @@ export default function RoleLoginPage({ role = 'coordinator' }) {
                   <button
                     type="button"
                     className="auth-demo-fill-btn"
-                    onClick={() => fillDemoCredentials('RESP-001', 'responder123')}
+                    onClick={() => fillDemoCredentials('ravi@test.com', 'responder123')}
                   >
-                    Responder: <code>RESP-001</code> (Ravi K.)
+                    Responder: <code>ravi@test.com</code>
                   </button>
                   <button
                     type="button"
                     className="auth-demo-fill-btn"
-                    onClick={() => fillDemoCredentials('RESP-002', 'responder123')}
+                    onClick={() => fillDemoCredentials('meena@test.com', 'responder123')}
                   >
-                    <code>RESP-002</code> (Meena S.)
+                    <code>meena@test.com</code>
                   </button>
                 </>
               )}

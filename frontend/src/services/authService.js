@@ -50,11 +50,6 @@ function findDirectoryAccount(identifier) {
   )
 }
 
-/**
- * Authenticate a Coordinator or Responder.
- * Uses Axios `/api/auth/login` when backend integration is enabled,
- * and falls back cleanly to the mock account directory in standalone frontend mode.
- */
 export async function loginWithRole({ identifier, password, expectedRole }) {
   const cleanIdentifier = String(identifier || '').trim()
   const cleanPassword = String(password || '')
@@ -67,42 +62,32 @@ export async function loginWithRole({ identifier, password, expectedRole }) {
   const emailForBackend = matchedAccount ? matchedAccount.email : cleanIdentifier
 
   if (IS_BACKEND_ENABLED) {
-    try {
-      const { data } = await apiClient.post('/auth/login', {
-        email: emailForBackend,
-        password: cleanPassword,
-      })
+    const { data } = await apiClient.post('/auth/login', {
+      email: emailForBackend,
+      password: cleanPassword,
+    })
 
-      const backendUser = data.user || {}
-      if (expectedRole !== 'staff' && backendUser.role !== expectedRole) {
-        const portalLabel =
-          expectedRole === 'coordinator'
-            ? 'authorized coordinators'
-            : 'registered responders'
-        throw new Error(
-          `Access denied. This login portal is restricted to ${portalLabel} only.`
-        )
-      }
-
-      const session = {
-        token: data.token,
-        user: {
-          ...backendUser,
-          email: backendUser.email || emailForBackend,
-          username: matchedAccount?.username || null,
-          responderCode: matchedAccount?.responderCode || null,
-          teamName: matchedAccount?.teamName || null,
-        },
-        authMode: 'backend',
-      }
-      saveAuthSession(session)
-      return session
-    } catch (err) {
-      if (err.status && err.status < 500) {
-        throw err
-      }
-      // If backend server is unavailable (5xx/network), fall through to mock verification
+    const backendUser = data.user || {}
+    if (expectedRole !== 'staff' && backendUser.role !== expectedRole) {
+      const portalLabel =
+        expectedRole === 'coordinator'
+          ? 'authorized coordinators'
+          : 'registered responders'
+      throw new Error(
+        `Access denied. This login portal is restricted to ${portalLabel} only.`
+      )
     }
+
+    const session = {
+      token: data.token,
+      user: {
+        ...backendUser,
+        email: backendUser.email || emailForBackend,
+      },
+      authMode: 'backend',
+    }
+    saveAuthSession(session)
+    return session
   }
 
   if (!matchedAccount || matchedAccount.password !== cleanPassword) {
@@ -152,10 +137,25 @@ export async function verifySessionWithBackend(session) {
     saveAuthSession(updated)
     return updated
   } catch (err) {
-    if (err.status === 401 || err.status === 403 || err.status === 422) {
+    if (err.status === 401 || err.status === 403) {
       clearAuthSession()
       return null
     }
-    return session
+    throw err
   }
+}
+
+export async function changePassword(currentPassword, newPassword) {
+  const { data } = await apiClient.post('/auth/change-password', {
+    current_password: currentPassword,
+    new_password: newPassword,
+  })
+  const session = getAuthSession()
+  if (session) {
+    saveAuthSession({
+      ...session,
+      user: { ...session.user, must_change_password: false },
+    })
+  }
+  return data
 }
