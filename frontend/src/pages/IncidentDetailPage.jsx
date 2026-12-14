@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, MapPin, PhoneCall, ShieldAlert } from 'lucide-react'
 import { UrgencyBadge } from '../components/StatusBadges.jsx'
-import { disasterApi } from '../services/disasterApi.js'
+import { fetchPublicIncident } from '../services/disasterApi.js'
 
 function timeAgo(iso) {
   if (!iso) return 'recently'
@@ -14,14 +14,26 @@ function timeAgo(iso) {
 export default function IncidentDetailPage() {
   const { id } = useParams()
   const [incident, setIncident] = useState(null)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     let active = true
-    disasterApi.fetchOperationalState().then((state) => {
-      if (!active) return
-      const found = (state.incidents || []).find((i) => String(i.id) === String(id))
-      setIncident(found || state.incidents?.[0] || null)
-    })
+    setLoading(true)
+    fetchPublicIncident(id)
+      .then((data) => {
+        if (!active) return
+        setIncident(data)
+        setError('')
+      })
+      .catch((loadError) => {
+        if (!active) return
+        setIncident(null)
+        setError(loadError.message || 'Unable to load this incident.')
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
     return () => {
       active = false
     }
@@ -47,8 +59,10 @@ export default function IncidentDetailPage() {
           All incidents
         </Link>
 
-        {!incident ? (
+        {loading ? (
           <div className="rn-card">Loading incident details...</div>
+        ) : !incident ? (
+          <div className="rn-card" role="alert">{error || 'Incident not found.'}</div>
         ) : (
           <>
             <div className="rn-incident-detail-head">
@@ -59,8 +73,8 @@ export default function IncidentDetailPage() {
                 <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--slate-600)' }}>
                   {incident.status === 'resolved'
                     ? 'Incident resolved'
-                    : 'Response in progress'}{' '}
-                  · Updated {timeAgo(incident.createdAt)}
+                    : incident.status}{' '}
+                  · Updated {timeAgo(incident.updatedAt)}
                 </p>
               </div>
               <UrgencyBadge urgency={incident.urgency} />
@@ -83,9 +97,7 @@ export default function IncidentDetailPage() {
                 <div>
                   <span className="ops-meta-label">Status</span>
                   <span className="ops-meta-val">
-                    {incident.allocationStatus === 'In progress'
-                      ? 'Help on the way'
-                      : incident.allocationStatus}
+                    {incident.allocationStatus}
                   </span>
                 </div>
               </div>
@@ -112,10 +124,12 @@ export default function IncidentDetailPage() {
               <strong style={{ color: 'var(--navy-900)', fontSize: '0.92rem' }}>
                 Helplines
               </strong>
-              <span style={{ fontSize: '0.86rem' }}>
-                <PhoneCall size={14} style={{ verticalAlign: 'middle', marginRight: 5 }} />
-                Emergency: <strong>112</strong> · District control room: <strong>1077</strong>
-              </span>
+              {(incident.helplines || []).map((helpline) => (
+                <span key={`${helpline.name}-${helpline.number}`} style={{ fontSize: '0.86rem' }}>
+                  <PhoneCall size={14} style={{ verticalAlign: 'middle', marginRight: 5 }} />
+                  {helpline.name}: <strong>{helpline.number}</strong>
+                </span>
+              ))}
             </div>
 
             <Link to="/victim" className="rn-cta-red" style={{ width: '100%', justifyContent: 'center' }}>

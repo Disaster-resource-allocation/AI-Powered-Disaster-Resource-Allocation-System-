@@ -10,7 +10,7 @@ import {
   Siren,
 } from 'lucide-react'
 import { UrgencyBadge } from '../components/StatusBadges.jsx'
-import { disasterApi } from '../services/disasterApi.js'
+import { fetchPublicIncidents } from '../services/disasterApi.js'
 
 function timeAgo(iso) {
   if (!iso) return 'recently'
@@ -22,16 +22,23 @@ function timeAgo(iso) {
 
 export default function HomePage() {
   const [publicIncidents, setPublicIncidents] = useState([])
+  const [loadError, setLoadError] = useState('')
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     let active = true
-    disasterApi.fetchOperationalState().then((state) => {
-      if (!active) return
-      const visible = (state.incidents || []).filter(
-        (i) => i.status === 'open' && i.showOnPublic !== false
-      )
-      setPublicIncidents(visible)
-    })
+    fetchPublicIncidents()
+      .then((incidents) => {
+        if (!active) return
+        setPublicIncidents(incidents)
+        setLoadError('')
+      })
+      .catch((error) => {
+        if (active) setLoadError(error.message || 'Unable to load active incidents.')
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
     return () => {
       active = false
     }
@@ -173,6 +180,13 @@ export default function HomePage() {
           </div>
 
           <div className="rn-incidents-list">
+            {loadError && (
+              <p className="rn-card" role="alert">{loadError}</p>
+            )}
+            {loading && <p className="rn-card">Loading active incidents...</p>}
+            {!loading && !loadError && publicIncidents.length === 0 && (
+              <p className="rn-card">No active incidents</p>
+            )}
             {publicIncidents.map((inc) => (
               <Link
                 key={inc.id}

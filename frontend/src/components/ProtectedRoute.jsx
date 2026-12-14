@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Loader2, LogOut, ShieldAlert } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import {
-  clearAuthSession,
   getAuthSession,
   verifySessionWithBackend,
 } from '../services/authService.js'
@@ -11,6 +10,7 @@ export default function ProtectedRoute({ requiredRole, children }) {
   const navigate = useNavigate()
   const [session, setSession] = useState(() => getAuthSession())
   const [checking, setChecking] = useState(true)
+  const [verificationError, setVerificationError] = useState('')
 
   useEffect(() => {
     let active = true
@@ -28,13 +28,33 @@ export default function ProtectedRoute({ requiredRole, children }) {
         return
       }
 
-      const verified = await verifySessionWithBackend(current)
+      let verified
+      try {
+        verified = await verifySessionWithBackend(current)
+      } catch (err) {
+        if (active) {
+          setVerificationError(err.message || 'Unable to verify your session.')
+          setChecking(false)
+        }
+        return
+      }
       if (!active) return
       if (!verified) {
         setSession(null)
         setChecking(false)
         navigate(
           requiredRole === 'coordinator' ? '/coordinator/login' : '/responder/login',
+          { replace: true }
+        )
+        return
+      }
+      if (verified.user.must_change_password) {
+        navigate('/change-password', { replace: true })
+        return
+      }
+      if (verified.user.role !== requiredRole) {
+        navigate(
+          verified.user.role === 'coordinator' ? '/coordinator' : '/responder',
           { replace: true }
         )
         return
@@ -62,65 +82,27 @@ export default function ProtectedRoute({ requiredRole, children }) {
     )
   }
 
-  if (!session) {
-    return null
-  }
-
-  if (session.user.role !== requiredRole) {
-    const ownDashboard =
-      session.user.role === 'coordinator'
-        ? '/coordinator/dashboard'
-        : session.user.role === 'responder'
-          ? '/responder/dashboard'
-          : '/'
-
+  if (verificationError) {
     return (
       <main className="auth-shell">
-        <div className="auth-card">
-          <div className="auth-accent auth-accent--responder" />
+        <div className="auth-card" role="alert">
           <div className="auth-body">
-            <div className="auth-brand-row">
-              <span className="auth-role-icon auth-role-icon--responder">
-                <ShieldAlert size={24} />
-              </span>
-              <div>
-                <p className="auth-kicker">403 — Role Access Restricted</p>
-                <h1 className="auth-title">Unauthorized Dashboard</h1>
-              </div>
-            </div>
-            <p className="auth-subtitle">
-              You are currently signed in as <strong>{session.user.name}</strong> (role:{' '}
-              <strong>{session.user.role}</strong>). Access to the{' '}
-              <strong>{requiredRole}</strong> dashboard is prohibited.
-            </p>
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                className="dash-btn dash-btn--primary"
-                onClick={() => navigate(ownDashboard)}
-              >
-                Return to My Dashboard
-              </button>
-              <button
-                type="button"
-                className="dash-btn"
-                onClick={() => {
-                  clearAuthSession()
-                  navigate(
-                    requiredRole === 'coordinator'
-                      ? '/coordinator/login'
-                      : '/responder/login'
-                  )
-                }}
-              >
-                <LogOut size={15} />
-                Sign Out &amp; Switch Account
-              </button>
-            </div>
+            <p className="auth-error-banner">{verificationError}</p>
+            <button
+              type="button"
+              className="dash-btn dash-btn--primary"
+              onClick={() => navigate('/login', { replace: true })}
+            >
+              Return to login
+            </button>
           </div>
         </div>
       </main>
     )
+  }
+
+  if (!session) {
+    return null
   }
 
   return typeof children === 'function' ? children(session) : children

@@ -31,41 +31,37 @@ import {
   Utensils,
   X,
 } from 'lucide-react'
+import {
+  fetchFormOptions,
+  submitEmergencyRequest,
+} from './services/disasterApi.js'
 import './App.css'
 
-const EMERGENCY_TYPES = [
-  'Flood',
-  'Earthquake',
-  'Fire',
-  'Cyclone',
-  'Landslide',
-  'Accident',
-  'Other',
-]
+const HELP_ICONS = {
+  rescue: LifeBuoy,
+  medical: Stethoscope,
+  food: Utensils,
+  water: Droplets,
+  shelter: Home,
+  medicines: Pill,
+  transport: Truck,
+  other: HelpCircle,
+}
 
-const HELP_OPTIONS = [
-  { label: 'Rescue', icon: LifeBuoy },
-  { label: 'Medical Assistance', icon: Stethoscope },
-  { label: 'Food', icon: Utensils },
-  { label: 'Drinking Water', icon: Droplets },
-  { label: 'Shelter', icon: Home },
-  { label: 'Medicines', icon: Pill },
-  { label: 'Transportation', icon: Truck },
-  { label: 'Other', icon: HelpCircle },
-]
-
-const STORAGE_KEY = 'emergency_incident_reports'
 const PHOTON_API_URL = 'https://photon.komoot.io/api/'
 const AUTOCOMPLETE_DEBOUNCE_MS = 300
 
 const INITIAL_FORM_STATE = {
+  contactName: '',
+  contactPhone: '',
   emergencyType: '',
   location: '',
+  otherAssistance: '',
   peopleAffected: '',
-  injuredPeople: '',
+  injuredPeople: '0',
   immediateDanger: '',
   medicalResponseRequired: '',
-  trappedPeople: '',
+  trappedPeople: '0',
   helpNeeded: [],
 }
 
@@ -125,6 +121,15 @@ function getPeopleCountErrors(values, { requireAll = false, badInputField = null
 function validateForm(values) {
   const errors = {}
 
+  if (!values.contactName.trim()) {
+    errors.contactName = 'Please enter your name.'
+  }
+
+  const phoneDigits = values.contactPhone.replace(/[\s\-()]/g, '').replace(/^\+/, '')
+  if (!/^\d{10,15}$/.test(phoneDigits)) {
+    errors.contactPhone = 'Please enter a phone number with 10 to 15 digits.'
+  }
+
   if (!values.emergencyType) {
     errors.emergencyType = 'Please select an emergency type.'
   }
@@ -149,6 +154,10 @@ function validateForm(values) {
 
   if (!Array.isArray(values.helpNeeded) || values.helpNeeded.length === 0) {
     errors.helpNeeded = 'Please select at least one type of help needed.'
+  }
+
+  if (values.helpNeeded.includes('Other') && !values.otherAssistance.trim()) {
+    errors.otherAssistance = 'Please describe the other assistance needed.'
   }
 
   return errors
@@ -256,39 +265,14 @@ function formatSubmissionTimestamp(date) {
   }
 }
 
-function deriveCoordinatorTracking(source) {
-  return {
-    received: Boolean(
-      source?.coordinatorReceived ||
-        source?.coordinator_received ||
-        source?.received ||
-        source?.received_at
-    ),
-    viewed: Boolean(
-      source?.coordinatorViewed ||
-        source?.coordinator_viewed ||
-        source?.viewed ||
-        source?.seen ||
-        source?.viewed_at
-    ),
-  }
-}
-
-function saveReportToLocalStorage(report) {
-  try {
-    const existingRaw = window.localStorage.getItem(STORAGE_KEY)
-    const existing = existingRaw ? JSON.parse(existingRaw) : []
-    const updated = Array.isArray(existing) ? [report, ...existing] : [report]
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
-    return true
-  } catch {
-    return false
-  }
-}
-
 export default function App() {
   const [formData, setFormData] = useState(INITIAL_FORM_STATE)
+  const [formOptions, setFormOptions] = useState({ disaster_types: [], assistance: [] })
+  const [formOptionsError, setFormOptionsError] = useState('')
+  const [selectedCoordinates, setSelectedCoordinates] = useState(null)
   const [errors, setErrors] = useState({})
+  const [submissionError, setSubmissionError] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
   const [submittedReport, setSubmittedReport] = useState(null)
   const [showNotification, setShowNotification] = useState(false)
   const [savedLocally, setSavedLocally] = useState(false)
@@ -307,6 +291,23 @@ export default function App() {
 
   const locationContainerRef = useRef(null)
   const suppressLocationFetchRef = useRef(false)
+
+  useEffect(() => {
+    let active = true
+    fetchFormOptions()
+      .then((options) => {
+        if (active) {
+          setFormOptions(options)
+          setFormOptionsError('')
+        }
+      })
+      .catch((error) => {
+        if (active) setFormOptionsError(error.message || 'Unable to load request options.')
+      })
+    return () => {
+      active = false
+    }
+  }, [])
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -384,37 +385,6 @@ export default function App() {
     }
   }, [formData.location])
 
-  // Poll backend only when a backend-linked request ID & token exist
-  useEffect(() => {
-    const backendId = submittedReport?.backendId
-    const token = window.localStorage.getItem('token')
-    if (!backendId || !token) return
-
-    let isCancelled = false
-    const syncStatusFromBackend = async () => {
-      try {
-        const response = await fetch(`/api/requests/${backendId}`, {
-          headers: { Authorization: `Bearer ${token}` },
-        })
-        if (!response.ok || isCancelled) return
-        const payload = await response.json()
-        if (!isCancelled) {
-          setCoordinatorTracking(deriveCoordinatorTracking(payload))
-        }
-      } catch {
-        // Keep current status if backend is unreachable
-      }
-    }
-
-    syncStatusFromBackend()
-    const intervalId = window.setInterval(syncStatusFromBackend, 15000)
-
-    return () => {
-      isCancelled = true
-      window.clearInterval(intervalId)
-    }
-  }, [submittedReport?.backendId])
-
   const clearFieldError = (field) => {
     setErrors((prev) => {
       if (!prev[field]) return prev
@@ -442,6 +412,7 @@ export default function App() {
   const handleLocationChange = (event) => {
     const { value } = event.target
     suppressLocationFetchRef.current = false
+    setSelectedCoordinates(null)
     setFormData((prev) => ({ ...prev, location: value }))
     if (value.trim().length < 2) {
       resetLocationAutocomplete()
@@ -451,6 +422,12 @@ export default function App() {
 
   const handleSelectLocationSuggestion = (suggestion) => {
     suppressLocationFetchRef.current = true
+    const [lng, lat] = suggestion.coordinates || []
+    setSelectedCoordinates(
+      Number.isFinite(Number(lat)) && Number.isFinite(Number(lng))
+        ? { lat: Number(lat), lng: Number(lng) }
+        : null
+    )
     setFormData((prev) => ({ ...prev, location: suggestion.fullAddress }))
     setIsLocationDropdownOpen(false)
     setActiveSuggestionIndex(-1)
@@ -533,7 +510,14 @@ export default function App() {
   }
 
   const handleMedicalResponseChange = (value) => {
-    setFormData((prev) => ({ ...prev, medicalResponseRequired: value }))
+    const medicalOption = formOptions.assistance.find((item) => item.code === 'medical')
+    setFormData((prev) => ({
+      ...prev,
+      medicalResponseRequired: value,
+      helpNeeded: value === 'Yes' && medicalOption && !prev.helpNeeded.includes(medicalOption.label)
+        ? [...prev.helpNeeded, medicalOption.label]
+        : prev.helpNeeded,
+    }))
     clearFieldError('medicalResponseRequired')
   }
 
@@ -551,11 +535,13 @@ export default function App() {
   const handleClearForm = () => {
     suppressLocationFetchRef.current = false
     setFormData(INITIAL_FORM_STATE)
+    setSelectedCoordinates(null)
     setErrors({})
+    setSubmissionError('')
     resetLocationAutocomplete()
   }
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
     const validationErrors = validateForm(formData)
 
@@ -564,38 +550,70 @@ export default function App() {
       return
     }
 
-    const submittedAtMoment = new Date()
-    const { submittedDate, submittedTime, submittedAtIso } =
-      formatSubmissionTimestamp(submittedAtMoment)
+    setSubmissionError('')
+    setIsSubmitting(true)
+    try {
+      const assistance = formData.helpNeeded.map((label) =>
+        formOptions.assistance.find((item) => item.label === label)?.code || label
+      )
+      const response = await submitEmergencyRequest({
+        contact_name: formData.contactName.trim(),
+        contact_phone: formData.contactPhone.trim(),
+        disaster_type: formData.emergencyType,
+        address: formData.location.trim(),
+        ...(selectedCoordinates || {}),
+        people_affected: Number(formData.peopleAffected),
+        injured: Number(formData.injuredPeople),
+        trapped: Number(formData.trappedPeople),
+        immediate_danger: formData.immediateDanger === 'Yes',
+        urgent_medical_need: formData.medicalResponseRequired === 'Yes',
+        assistance,
+        other_assistance: formData.otherAssistance.trim(),
+      })
+      const submittedAtMoment = new Date()
+      const { submittedDate, submittedTime, submittedAtIso } =
+        formatSubmissionTimestamp(submittedAtMoment)
+      const reportRecord = {
+        id: response.code,
+        backendId: response.id,
+        code: response.code,
+        contactName: formData.contactName,
+        contactPhone: formData.contactPhone,
+        emergencyType: formData.emergencyType,
+        location: formData.location.trim(),
+        peopleAffected: Number(formData.peopleAffected),
+        injuredPeople: Number(formData.injuredPeople),
+        immediateDanger: formData.immediateDanger,
+        medicalResponseRequired: formData.medicalResponseRequired,
+        trappedPeople: Number(formData.trappedPeople),
+        helpNeeded: [...formData.helpNeeded],
+        submittedAt: submittedAtMoment.toLocaleString(),
+        submittedDate,
+        submittedTime,
+        submittedAtIso,
+        coordinatorReceived: true,
+        coordinatorViewed: false,
+      }
 
-    const reportRecord = {
-      id: `INC-${Date.now().toString(36).toUpperCase()}`,
-      emergencyType: formData.emergencyType,
-      location: formData.location.trim(),
-      peopleAffected: Number(formData.peopleAffected),
-      injuredPeople: Number(formData.injuredPeople),
-      immediateDanger: formData.immediateDanger,
-      medicalResponseRequired: formData.medicalResponseRequired,
-      trappedPeople: Number(formData.trappedPeople),
-      helpNeeded: [...formData.helpNeeded],
-      submittedAt: submittedAtMoment.toLocaleString(),
-      submittedDate,
-      submittedTime,
-      submittedAtIso,
-      coordinatorReceived: false,
-      coordinatorViewed: false,
+      setSubmittedReport(reportRecord)
+      setCoordinatorTracking({ received: true, viewed: false })
+      setSavedLocally(false)
+      setShowNotification(true)
+      suppressLocationFetchRef.current = false
+      setFormData(INITIAL_FORM_STATE)
+      setSelectedCoordinates(null)
+      setErrors({})
+      resetLocationAutocomplete()
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    } catch (error) {
+      setSubmissionError(
+        error.status === 429
+          ? `${error.message} Please call 112 for urgent help.`
+          : error.message || 'Unable to submit your emergency request.'
+      )
+    } finally {
+      setIsSubmitting(false)
     }
-
-    const didSave = saveReportToLocalStorage(reportRecord)
-    setSubmittedReport(reportRecord)
-    setCoordinatorTracking(deriveCoordinatorTracking(reportRecord))
-    setSavedLocally(didSave)
-    setShowNotification(true)
-    suppressLocationFetchRef.current = false
-    setFormData(INITIAL_FORM_STATE)
-    setErrors({})
-    resetLocationAutocomplete()
-    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   return (
@@ -875,12 +893,58 @@ export default function App() {
             </div>
           )}
 
+          {formOptionsError && (
+            <div className="error-text" role="alert">
+              <AlertCircle size={14} aria-hidden="true" />
+              {formOptionsError}
+            </div>
+          )}
+
           <form className="report-form" onSubmit={handleSubmit} noValidate>
             {/* Section 1: Incident Details */}
             <div className="form-section">
               <div className="section-header">
                 <Flame size={16} color="#dc2626" aria-hidden="true" />
                 <h2 className="section-title">Incident Overview</h2>
+              </div>
+
+              <div className="field-grid-2">
+                <div className="field-group">
+                  <label htmlFor="contact-name" className="field-label">
+                    Contact Name <span className="required-mark" aria-hidden="true">*</span>
+                  </label>
+                  <input
+                    id="contact-name"
+                    name="contactName"
+                    type="text"
+                    className={`form-control ${errors.contactName ? 'form-control--error' : ''}`}
+                    value={formData.contactName}
+                    onChange={handleTextOrSelectChange('contactName')}
+                    autoComplete="name"
+                    required
+                  />
+                  {errors.contactName && (
+                    <span className="error-text" role="alert">{errors.contactName}</span>
+                  )}
+                </div>
+                <div className="field-group">
+                  <label htmlFor="contact-phone" className="field-label">
+                    Contact Phone <span className="required-mark" aria-hidden="true">*</span>
+                  </label>
+                  <input
+                    id="contact-phone"
+                    name="contactPhone"
+                    type="tel"
+                    className={`form-control ${errors.contactPhone ? 'form-control--error' : ''}`}
+                    value={formData.contactPhone}
+                    onChange={handleTextOrSelectChange('contactPhone')}
+                    autoComplete="tel"
+                    required
+                  />
+                  {errors.contactPhone && (
+                    <span className="error-text" role="alert">{errors.contactPhone}</span>
+                  )}
+                </div>
               </div>
 
               <div className="field-grid-2">
@@ -910,7 +974,7 @@ export default function App() {
                       required
                     >
                       <option value="">Select emergency type...</option>
-                      {EMERGENCY_TYPES.map((type) => (
+                      {formOptions.disaster_types.map((type) => (
                         <option key={type} value={type}>
                           {type}
                         </option>
@@ -1408,7 +1472,8 @@ export default function App() {
                   aria-labelledby="help-needed-label"
                   aria-describedby={errors.helpNeeded ? 'help-needed-error' : undefined}
                 >
-                  {HELP_OPTIONS.map(({ label, icon: Icon }) => {
+                  {formOptions.assistance.map(({ code, label }) => {
+                    const Icon = HELP_ICONS[code] || HelpCircle
                     const isSelected = formData.helpNeeded.includes(label)
                     return (
                       <label
@@ -1441,10 +1506,35 @@ export default function App() {
                     {errors.helpNeeded}
                   </span>
                 )}
+                {formData.helpNeeded.includes('Other') && (
+                  <div className="field-group" style={{ marginTop: 12 }}>
+                    <label htmlFor="other-assistance" className="field-label">
+                      Describe other assistance
+                      <span className="required-mark" aria-hidden="true">*</span>
+                    </label>
+                    <input
+                      id="other-assistance"
+                      type="text"
+                      className={`form-control ${errors.otherAssistance ? 'form-control--error' : ''}`}
+                      value={formData.otherAssistance}
+                      onChange={handleTextOrSelectChange('otherAssistance')}
+                      required
+                    />
+                    {errors.otherAssistance && (
+                      <span className="error-text" role="alert">{errors.otherAssistance}</span>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 
             {/* Actions */}
+            {submissionError && (
+              <div className="error-text" role="alert">
+                <AlertCircle size={14} aria-hidden="true" />
+                {submissionError}
+              </div>
+            )}
             <div className="form-actions">
               <button
                 type="button"
@@ -1455,9 +1545,13 @@ export default function App() {
                 Clear Form
               </button>
 
-              <button type="submit" className="btn btn-emergency">
-                <Send size={17} aria-hidden="true" />
-                Submit Emergency Report
+              <button type="submit" className="btn btn-emergency" disabled={isSubmitting || !formOptions.assistance.length}>
+                {isSubmitting ? (
+                  <Loader2 size={17} className="spin-icon" aria-hidden="true" />
+                ) : (
+                  <Send size={17} aria-hidden="true" />
+                )}
+                {isSubmitting ? 'Submitting...' : 'Submit Emergency Report'}
               </button>
             </div>
           </form>

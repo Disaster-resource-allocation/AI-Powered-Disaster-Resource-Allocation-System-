@@ -2,11 +2,7 @@ import axios from 'axios'
 
 const SESSION_STORAGE_KEY = 'disaster_auth_session'
 
-/**
- * Toggle backend API calls via environment variable:
- * VITE_USE_BACKEND=true VITE_API_BASE_URL=http://127.0.0.1:5000/api
- */
-export const IS_BACKEND_ENABLED = import.meta.env.VITE_USE_BACKEND === 'true'
+export const IS_BACKEND_ENABLED = import.meta.env.VITE_USE_BACKEND !== 'false'
 
 const apiClient = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
@@ -18,14 +14,10 @@ const apiClient = axios.create({
 
 apiClient.interceptors.request.use(
   (config) => {
-    try {
-      const raw = window.localStorage.getItem(SESSION_STORAGE_KEY)
-      const session = raw ? JSON.parse(raw) : null
-      if (session?.token) {
-        config.headers.Authorization = `Bearer ${session.token}`
-      }
-    } catch {
-      // Ignore storage read errors
+    const raw = window.localStorage.getItem(SESSION_STORAGE_KEY)
+    const session = raw ? JSON.parse(raw) : null
+    if (session?.token) {
+      config.headers.Authorization = `Bearer ${session.token}`
     }
     return config
   },
@@ -35,13 +27,22 @@ apiClient.interceptors.request.use(
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
+    const status = error?.response?.status ?? null
+    if (status === 401 && !String(error?.config?.url || '').endsWith('/auth/login')) {
+      window.localStorage.removeItem(SESSION_STORAGE_KEY)
+      const currentPath = window.location.pathname
+      if (!currentPath.includes('/login')) {
+        window.location.assign('/login')
+      }
+    }
+
     const serverMessage =
       error?.response?.data?.error ||
       error?.response?.data?.message ||
       error?.message ||
       'Request failed.'
     const normalizedError = new Error(serverMessage)
-    normalizedError.status = error?.response?.status ?? null
+    normalizedError.status = status
     normalizedError.original = error
     return Promise.reject(normalizedError)
   }
