@@ -13,7 +13,9 @@ import {
   markRequestViewedInStore,
   processResponderDecisionInStore,
   resetOpsState,
+  resetResponderPasswordInStore,
   sendNotificationInStore,
+  submitRequestInStore,
   toggleResponderAvailabilityInStore,
   trackRequestInStore,
   updateIncidentInStore,
@@ -34,6 +36,22 @@ const ASSISTANCE_LABELS = {
   transport: 'Transportation',
   other: 'Other',
 }
+
+export const DEFAULT_DISASTER_TYPES = [
+  'Flood',
+  'Cyclone',
+  'Earthquake',
+  'Landslide',
+  'Fire',
+  'Building Collapse',
+  'Heavy Rain',
+  'Other',
+]
+
+export const DEFAULT_ASSISTANCE = Object.entries(ASSISTANCE_LABELS).map(([code, label]) => ({
+  code,
+  label,
+}))
 
 function currentSession() {
   const raw = window.localStorage.getItem('disaster_auth_session')
@@ -105,6 +123,12 @@ function normalizeIncident(row) {
     injured: row.injured || 0,
     trapped: row.trapped || 0,
     immediateDanger: Boolean(row.immediate_danger),
+    baseline: row.baseline || {
+      people_affected: row.people_affected || 0,
+      injured: row.injured || 0,
+      trapped: row.trapped || 0,
+      immediate_danger: Boolean(row.immediate_danger),
+    },
     linkedRequests: row.linked_requests || 0,
     linkedAlerts: row.linked_alerts || 0,
     allocationStatus: row.allocation_status,
@@ -119,6 +143,10 @@ function normalizeIncident(row) {
       drinkingWaterL: needs.water || 0,
       medicalKits: needs.medical || 0,
       rescueTeams: needs.rescue || 0,
+      medicines: needs.medicines || 0,
+      shelter: needs.shelter || 0,
+      blankets: needs.blankets || 0,
+      transport: needs.transport || 0,
     },
   }
 }
@@ -139,6 +167,7 @@ function normalizeAlert(row) {
 function normalizeResponder(row) {
   return {
     ...row,
+    is_active: row.is_active !== false,
     responderCode: `#${row.id}`,
     teamName: row.responder_type,
     type: row.responder_type,
@@ -261,7 +290,11 @@ function normalizeAssignment(assignment, detail, profile) {
     notes: assignment.note || '',
     sentAt: assignment.created_at,
     updatedAt: assignment.updated_at,
-    distanceKm: null,
+    distanceKm: Number.isFinite(detail?.distance_km)
+      ? detail.distance_km
+      : Number.isFinite(assignment.distance_km)
+        ? assignment.distance_km
+        : null,
     etaMinutes: null,
     pickupSummary: pickups.map((pickup) => `${pickup.quantity} ${pickup.unit} ${pickup.item}`).join(', '),
     deliverTo: incident.area || '',
@@ -291,26 +324,21 @@ async function fetchCoordinatorState() {
     apiClient.get('/dashboard/recent'),
     apiClient.get('/requests', { params: { status: 'all' } }),
     apiClient.get('/alerts', { params: { status: 'all' } }),
-    apiClient.get('/incidents', { params: { status: 'all' } }),
-    apiClient.get('/allocations'),
+    apiClient.get('/incidents', { params: { status: 'all', include: 'detail' } }),
+    apiClient.get('/allocations', { params: { status: 'all', include: 'detail' } }),
     apiClient.get('/centres'),
     apiClient.get('/inventory'),
     apiClient.get('/responders'),
     apiClient.get('/history', { params: { limit: 500, offset: 0 } }),
   ])
-  const incidentRows = incidentsResponse.data
-  const [incidentDetails, allocationDetails] = await Promise.all([
-    Promise.all(incidentRows.map((row) => apiClient.get(`/incidents/${row.id}`))),
-    Promise.all(allocationsResponse.data.map((row) => apiClient.get(`/allocations/${row.id}`))),
-  ])
   const requests = requestsResponse.data.map(normalizeRequest)
   const alerts = alertsResponse.data.alerts.map(normalizeAlert)
-  const incidents = incidentDetails.map((response) => normalizeIncident(response.data))
+  const incidents = incidentsResponse.data.map(normalizeIncident)
   const centres = centresResponse.data.map((row) =>
     normalizeCentre(row, inventoryResponse.data)
   )
   const responders = respondersResponse.data.map(normalizeResponder)
-  const allocations = allocationDetails.map((response) => normalizeAllocation(response.data))
+  const allocations = allocationsResponse.data.map(normalizeAllocation)
   const dispatchAssignments = allocations.flatMap((allocation) =>
     (allocation.assignments || []).map((assignment) => ({
       ...assignment,
@@ -368,14 +396,11 @@ async function fetchResponderState() {
     apiClient.get('/auth/me'),
     apiClient.get('/me/availability'),
     apiClient.get('/me/notifications'),
-    apiClient.get('/me/assignments', { params: { status: 'all' } }),
+    apiClient.get('/me/assignments', { params: { status: 'all', include: 'detail' } }),
   ])
-  const [details, profile] = await Promise.all([
-    Promise.all(listResponse.data.map((row) => apiClient.get(`/me/assignments/${row.id}`))),
-    Promise.resolve(normalizeResponder(availabilityResponse.data)),
-  ])
-  const assignments = listResponse.data.map((row, index) =>
-    normalizeAssignment(row, details[index].data, profile)
+  const profile = normalizeResponder(availabilityResponse.data)
+  const assignments = listResponse.data.map((row) =>
+    normalizeAssignment(row, row, profile)
   )
   const notifications = notificationsResponse.data.notifications.map((row) => ({
     ...row,
@@ -422,11 +447,44 @@ async function geocodeLocation(location) {
 }
 
 export async function fetchPublicIncidents() {
+  if (!IS_BACKEND_ENABLED) {
+    return loadOpsState().incidents
+      .filter((incident) => incident.showOnPublic !== false && incident.status !== 'resolved')
+      .map((incident) => ({
+        ...incident,
+        disasterType: incident.disasterType || incident.disaster_type,
+        location: incident.location || incident.area || '',
+        peopleAffected: incident.peopleAffected ?? incident.people_affected ?? 0,
+        updatedAt: incident.updatedAt || incident.createdAt,
+        allocationStatus: incident.allocationStatus || incident.status,
+      }))
+  }
   const { data } = await apiClient.get('/public/incidents')
   return data.map(normalizePublicIncident)
 }
 
 export async function fetchPublicIncident(id) {
+  if (!IS_BACKEND_ENABLED) {
+    const incident = loadOpsState().incidents.find(
+      (row) =>
+        String(row.id) === String(id) &&
+        row.showOnPublic !== false &&
+        row.status !== 'resolved'
+    )
+    if (!incident) throw new Error('Incident not found.')
+    return {
+      ...incident,
+      disasterType: incident.disasterType || incident.disaster_type,
+      location: incident.location || incident.area || '',
+      peopleAffected: incident.peopleAffected ?? incident.people_affected ?? 0,
+      updatedAt: incident.updatedAt || incident.createdAt,
+      allocationStatus: incident.allocationStatus || incident.status,
+      nearbyCentres: incident.nearbyCentres || [],
+      helplines: incident.helplines?.length
+        ? incident.helplines
+        : [{ name: 'Emergency', number: '112' }],
+    }
+  }
   const { data } = await apiClient.get(`/public/incidents/${id}`)
   return {
     ...normalizePublicIncident(data),
@@ -440,11 +498,15 @@ export async function fetchPublicIncident(id) {
 }
 
 export async function fetchFormOptions() {
+  if (!IS_BACKEND_ENABLED) {
+    return { disaster_types: DEFAULT_DISASTER_TYPES, assistance: DEFAULT_ASSISTANCE }
+  }
   const { data } = await apiClient.get('/public/form-options')
   return data
 }
 
 export async function submitEmergencyRequest(payload) {
+  if (!IS_BACKEND_ENABLED) return submitRequestInStore(payload)
   const { data } = await apiClient.post('/requests', payload, { timeout: 30000 })
   return data
 }
@@ -453,8 +515,22 @@ export const disasterApi = {
   async fetchOperationalState() {
     if (!IS_BACKEND_ENABLED) return { ...loadOpsState(), backendConnected: false }
     const role = currentSession()?.user?.role
-    if (role === 'coordinator') return fetchCoordinatorState()
-    if (role === 'responder') return fetchResponderState()
+    if (role === 'coordinator') {
+      try {
+        return await fetchCoordinatorState()
+      } catch (error) {
+        console.warn('Backend coordinator sync unavailable; using local demo state.', error)
+        return { ...loadOpsState(), backendConnected: false }
+      }
+    }
+    if (role === 'responder') {
+      try {
+        return await fetchResponderState()
+      } catch (error) {
+        console.warn('Backend responder sync unavailable; using local demo state.', error)
+        return { ...loadOpsState(), backendConnected: false }
+      }
+    }
     throw new Error('Sign in before loading operational data.')
   },
 
@@ -483,7 +559,7 @@ export const disasterApi = {
 
   async fetchAlertsNow() {
     if (!IS_BACKEND_ENABLED) return refreshState()
-    const { data } = await apiClient.post('/alerts/fetch')
+    const { data } = await apiClient.post('/alerts/fetch', {}, { timeout: 45000 })
     return { state: await refreshState(), result: data }
   },
 
@@ -497,8 +573,8 @@ export const disasterApi = {
 
   async markRequestViewed(requestId) {
     if (!IS_BACKEND_ENABLED) return markRequestViewedInStore(requestId)
-    await apiClient.get(`/requests/${requestId}`)
-    return refreshState()
+    const { data } = await apiClient.get(`/requests/${requestId}`)
+    return { request: normalizeRequest(data) }
   },
 
   async verifyRequest(requestId, payload = {}) {
@@ -521,7 +597,16 @@ export const disasterApi = {
       return updateRequestVerificationInStore({ requestId, action: 'approve', ...payload })
     }
     const { data } = await apiClient.post(`/requests/${requestId}/create-incident`, {})
-    return { ...(await refreshState()), createdIncidentId: data.id }
+    const state = await refreshState()
+    const createdIncident = normalizeIncident(data)
+    return {
+      ...state,
+      incidents: [
+        createdIncident,
+        ...state.incidents.filter((incident) => incident.id !== createdIncident.id),
+      ],
+      createdIncidentId: data.id,
+    }
   },
 
   async rejectRequest(requestId, payload = {}) {
@@ -539,43 +624,69 @@ export const disasterApi = {
         incident_id: payload.incidentId,
       })
     } else {
-      await apiClient.post(`/requests/${payload.requestId}/create-incident`, {})
+      const { data } = await apiClient.post(`/requests/${payload.requestId}/create-incident`, {})
+      const state = await refreshState()
+      const createdIncident = normalizeIncident(data)
+      return {
+        ...state,
+        incidents: [
+          createdIncident,
+          ...state.incidents.filter((incident) => incident.id !== createdIncident.id),
+        ],
+      }
     }
     return refreshState()
   },
 
   async handleAlertAction(payload) {
+    if (payload.action === 'attach' && !payload.incidentId) {
+      throw new Error('Select an active incident before attaching this alert.')
+    }
+    if (payload.action === 'discard' && !payload.reason?.trim()) {
+      throw new Error('A discard reason is required.')
+    }
+    if (payload.action === 'create_incident') {
+      const lat = Number(payload.lat)
+      const lng = Number(payload.lng)
+      if (
+        !payload.disasterType?.trim() ||
+        !payload.area?.trim() ||
+        String(payload.lat ?? '').trim() === '' ||
+        String(payload.lng ?? '').trim() === '' ||
+        !Number.isFinite(lat) ||
+        Math.abs(lat) > 90 ||
+        !Number.isFinite(lng) ||
+        Math.abs(lng) > 180
+      ) {
+        throw new Error('Enter a disaster type, incident area, and valid latitude/longitude.')
+      }
+    } else if (!['attach', 'discard'].includes(payload.action)) {
+      throw new Error(`Unsupported alert action: ${payload.action}`)
+    }
     if (!IS_BACKEND_ENABLED) return handleAlertActionInStore(payload)
     if (payload.action === 'discard') {
-      const reason = window.prompt('Reason for discarding this alert:')
-      if (!reason?.trim()) throw new Error('A discard reason is required.')
-      await apiClient.post(`/alerts/${payload.alertId}/discard`, { reason: reason.trim() })
+      if (!payload.reason?.trim()) throw new Error('A discard reason is required.')
+      await apiClient.post(`/alerts/${payload.alertId}/discard`, { reason: payload.reason.trim() })
     } else if (payload.action === 'attach') {
       if (!payload.incidentId) throw new Error('Select an active incident before attaching this alert.')
       await apiClient.post(`/alerts/${payload.alertId}/attach`, { incident_id: payload.incidentId })
     } else {
-      const disaster_type = window.prompt(
-        'Disaster type (Flood, Cyclone, Earthquake, Landslide, Fire, Building Collapse, Heavy Rain, Other):'
-      )
-      if (!disaster_type?.trim()) throw new Error('A disaster type is required to create an incident.')
-      const area = window.prompt('Incident area:')
-      if (!area?.trim()) throw new Error('An incident area is required.')
-      const latInput = window.prompt('Incident latitude:')
-      const lngInput = window.prompt('Incident longitude:')
-      if (latInput === null || lngInput === null || !latInput.trim() || !lngInput.trim()) {
-        throw new Error('Valid latitude and longitude are required to create an incident.')
-      }
-      const lat = Number(latInput)
-      const lng = Number(lngInput)
-      if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-        throw new Error('Valid latitude and longitude are required to create an incident.')
-      }
-      await apiClient.post(`/alerts/${payload.alertId}/create-incident`, {
-        disaster_type: disaster_type.trim(),
-        area: area.trim(),
-        lat,
-        lng,
+      const { data } = await apiClient.post(`/alerts/${payload.alertId}/create-incident`, {
+        disaster_type: payload.disasterType,
+        area: payload.area,
+        ...(payload.lat === '' || payload.lng === ''
+          ? {}
+          : { lat: Number(payload.lat), lng: Number(payload.lng) }),
       })
+      const state = await refreshState()
+      const createdIncident = normalizeIncident(data)
+      return {
+        ...state,
+        incidents: [
+          createdIncident,
+          ...state.incidents.filter((incident) => incident.id !== createdIncident.id),
+        ],
+      }
     }
     return refreshState()
   },
@@ -594,6 +705,10 @@ export const disasterApi = {
         water: payload.estimatedNeeds.drinkingWaterL,
         medical: payload.estimatedNeeds.medicalKits,
         rescue: payload.estimatedNeeds.rescueTeams,
+        medicines: payload.estimatedNeeds.medicines,
+        shelter: payload.estimatedNeeds.shelter,
+        blankets: payload.estimatedNeeds.blankets,
+        transport: payload.estimatedNeeds.transport,
       }
       await apiClient.put(`/incidents/${payload.incidentId}/needs`, { needs })
     } else {
@@ -647,9 +762,20 @@ export const disasterApi = {
 
   async addCentre(payload) {
     if (!IS_BACKEND_ENABLED) return addCentreInStore(payload)
-    const coordinates = Number.isFinite(Number(payload.lat)) && Number.isFinite(Number(payload.lng))
-      ? { lat: Number(payload.lat), lng: Number(payload.lng) }
-      : await geocodeLocation(payload.address || payload.locationLabel)
+    const hasLat = String(payload.lat ?? '').trim() !== ''
+    const hasLng = String(payload.lng ?? '').trim() !== ''
+    let coordinates
+    if (hasLat || hasLng) {
+      const lat = Number(payload.lat)
+      const lng = Number(payload.lng)
+      if (!hasLat || !hasLng || !Number.isFinite(lat) || Math.abs(lat) > 90 ||
+        !Number.isFinite(lng) || Math.abs(lng) > 180) {
+        throw new Error('Enter both a valid latitude and longitude.')
+      }
+      coordinates = { lat, lng }
+    } else {
+      coordinates = await geocodeLocation(payload.address || payload.locationLabel)
+    }
     await apiClient.post('/centres', {
       name: payload.name,
       address: payload.address || payload.locationLabel,
@@ -682,9 +808,30 @@ export const disasterApi = {
 
   async addResponder(payload) {
     if (!IS_BACKEND_ENABLED) return addResponderInStore(payload)
-    const coordinates = Number.isFinite(Number(payload.lat)) && Number.isFinite(Number(payload.lng))
-      ? { lat: Number(payload.lat), lng: Number(payload.lng) }
-      : await geocodeLocation(payload.base_location || payload.base)
+    const hasLat = String(payload.lat ?? '').trim() !== ''
+    const hasLng = String(payload.lng ?? '').trim() !== ''
+    let coordinates = {}
+    if (hasLat || hasLng) {
+      const lat = Number(payload.lat)
+      const lng = Number(payload.lng)
+      if (
+        !hasLat ||
+        !hasLng ||
+        !Number.isFinite(lat) ||
+        Math.abs(lat) > 90 ||
+        !Number.isFinite(lng) ||
+        Math.abs(lng) > 180
+      ) {
+        throw new Error('Enter both a valid latitude and longitude.')
+      }
+      coordinates = { lat, lng }
+    } else if (String(payload.base_location || payload.base || '').trim()) {
+      try {
+        coordinates = await geocodeLocation(payload.base_location || payload.base)
+      } catch {
+        coordinates = {}
+      }
+    }
     const { data } = await apiClient.post('/responders', {
       name: payload.name,
       email: payload.email,
@@ -700,20 +847,37 @@ export const disasterApi = {
     if (!IS_BACKEND_ENABLED) return updateResponderInStore(payload)
     const responderId = payload.responderId || payload.id
     if (payload.availability === 'Deactivated') {
-      await apiClient.post(`/responders/${responderId}/deactivate`)
-    } else if (payload.availability === 'Available' && payload.isActive === false) {
+      if (payload.isActive !== false) {
+        await apiClient.post(`/responders/${responderId}/deactivate`)
+      }
+      return refreshState()
+    }
+    if (payload.isActive === false) {
       await apiClient.post(`/responders/${responderId}/activate`)
-    } else {
-      const body = {}
-      if ('phone' in payload) body.phone = payload.phone
-      if ('email' in payload) body.email = payload.email
-      if ('name' in payload) body.name = payload.name
-      if ('type' in payload) body.responder_type = payload.type
-      if ('base' in payload) body.base_location = payload.base
-      if ('availability' in payload) body.available = payload.availability === 'Available'
+    }
+    const body = {}
+    if ('phone' in payload) body.phone = payload.phone
+    if ('email' in payload) body.email = payload.email
+    if ('name' in payload) body.name = payload.name
+    if ('type' in payload) body.responder_type = payload.type
+    if ('base' in payload) body.base_location = payload.base
+    if ('availability' in payload) body.available = payload.availability === 'Available'
+    if (Object.keys(body).length > 0) {
       await apiClient.patch(`/responders/${responderId}`, body)
     }
     return refreshState()
+  },
+
+  async resetResponderPassword(responderId) {
+    if (!IS_BACKEND_ENABLED) {
+      const state = resetResponderPasswordInStore(responderId)
+      return {
+        state,
+        temporaryPassword: state.temporaryPassword,
+      }
+    }
+    const { data } = await apiClient.post(`/responders/${responderId}/reset-password`)
+    return { state: await refreshState(), temporaryPassword: data.temporary_password }
   },
 
   async toggleResponderAvailability(_responderId, isAvailable) {

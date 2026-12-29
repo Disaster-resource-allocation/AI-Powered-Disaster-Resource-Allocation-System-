@@ -22,7 +22,11 @@ def login():
     if not user.is_active:
         raise ApiError("This account has been deactivated", 403)
     token = create_access_token(identity=str(user.id), additional_claims={"role": user.role})
-    return jsonify(token=token, user=user.to_dict())
+    user_data = user.to_dict()
+    if user.role == "responder":
+        r = Responder.query.filter_by(user_id=user.id).first()
+        user_data["responder_id"] = r.id if r else None
+    return jsonify(token=token, user=user_data)
 
 
 @bp.post("/logout")

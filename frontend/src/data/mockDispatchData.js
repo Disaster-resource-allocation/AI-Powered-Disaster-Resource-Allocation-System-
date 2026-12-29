@@ -94,7 +94,7 @@ export function createInitialDispatchData() {
       etaMinutes: 12,
       rank: 2,
       responseStatus: 'Accepted',
-      missionStatus: 'En Route',
+      missionStatus: 'In Progress',
       notes: 'Ambulance convoy cleared Brahmavar checkpost, ETA 12 mins.',
       sentAt: iso(135),
       respondedAt: iso(132),

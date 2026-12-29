@@ -1,5 +1,6 @@
 """Inventory page: resource centres and their stock (IDRN-style categories)."""
 from flask import Blueprint, jsonify, request
+from sqlalchemy.orm import joinedload, selectinload
 
 from extensions import db
 from models import IDRN_CATEGORIES, RESOURCE_TYPES, AllocationRecord, InventoryItem, ResourceCentre
@@ -23,7 +24,10 @@ def options():
 @bp.get("/centres")
 @role_required("coordinator")
 def list_centres():
-    return jsonify([c.to_dict() for c in ResourceCentre.query.order_by(ResourceCentre.name).all()])
+    centres = (ResourceCentre.query
+               .options(selectinload(ResourceCentre.items))
+               .order_by(ResourceCentre.name).all())
+    return jsonify([c.to_dict() for c in centres])
 
 
 @bp.post("/centres")
@@ -59,7 +63,7 @@ def edit_centre(centre_id):
 @bp.get("/inventory")
 @role_required("coordinator")
 def list_items():
-    q = InventoryItem.query
+    q = InventoryItem.query.options(joinedload(InventoryItem.centre))
     for field in ("category", "resource_type"):
         if request.args.get(field):
             q = q.filter(getattr(InventoryItem, field) == request.args[field])

@@ -50,6 +50,9 @@ class User(db.Model):
                 "must_change_password": self.must_change_password}
 
 
+_UNSET = object()
+
+
 class Responder(db.Model):
     __tablename__ = "responders"
     id = db.Column(db.Integer, primary_key=True)
@@ -70,23 +73,24 @@ class Responder(db.Model):
                                         Assignment.status.in_(ACTIVE_ASSIGNMENT))
                 .order_by(Assignment.created_at.desc()).first())
 
-    def status_label(self):
+    def status_label(self, current=_UNSET):
         if not self.is_active:
             return "Deactivated"
-        if self.active_assignment():
+        active = self.active_assignment() if current is _UNSET else current
+        if active:
             return "On assignment"
         return "Available" if self.available else "Unavailable"
 
-    def to_dict(self):
-        current = self.active_assignment()
+    def to_dict(self, current=_UNSET):
+        active = self.active_assignment() if current is _UNSET else current
         return {"id": self.id, "user_id": self.user_id, "name": self.name, "phone": self.phone,
                 "email": self.user.email if self.user else None,
                 "responder_type": self.responder_type, "base_location": self.base_location,
                 "lat": self.lat, "lng": self.lng, "available": self.available,
-                "is_active": self.is_active, "status": self.status_label(),
-                "current_assignment": ({"id": current.id, "incident_id": current.incident_id,
-                                        "incident_title": current.incident.title,
-                                        "status": current.status} if current else None)}
+                "is_active": self.is_active, "status": self.status_label(current=active),
+                "current_assignment": ({"id": active.id, "incident_id": active.incident_id,
+                                        "incident_title": active.incident.title if active.incident else None,
+                                        "status": active.status} if active else None)}
 
 
 class SachetAlert(db.Model):
@@ -165,30 +169,34 @@ class Incident(db.Model):
     def needs_dict(self):
         return _json(self.needs, {})
 
-    def allocation_status(self):
-        recs = AllocationRecord.query.filter_by(incident_id=self.id).all()
+    def allocation_status(self, recs=None, assigns=None):
+        if recs is None:
+            recs = AllocationRecord.query.filter_by(incident_id=self.id).all()
         approved = [r for r in recs if r.status in ("approved", "returned")]
         if not approved:
             return "Awaiting approval" if recs else "Not allocated"
-        assigns = Assignment.query.filter(Assignment.incident_id == self.id,
-                                          Assignment.status != "declined").all()
+        if assigns is None:
+            assigns = Assignment.query.filter(Assignment.incident_id == self.id,
+                                              Assignment.status != "declined").all()
+        else:
+            assigns = [a for a in assigns if a.status != "declined"]
         if assigns and all(a.status == "completed" for a in assigns):
             return "Completed"
         if any(a.status in ("accepted", "in_progress") for a in assigns):
             return "In progress"
         return "Allocated"
 
-    def summary_dict(self):
+    def summary_dict(self, alloc_status=None):
         return {"id": self.id, "title": self.title, "disaster_type": self.disaster_type,
                 "area": self.area, "lat": self.lat, "lng": self.lng, "urgency": self.urgency,
                 "urgency_source": self.urgency_source, "status": self.status,
                 "is_public": self.is_public, **self.totals(),
                 "linked_requests": len(self.requests), "linked_alerts": len(self.alerts),
-                "allocation_status": self.allocation_status(),
+                "allocation_status": alloc_status if alloc_status is not None else self.allocation_status(),
                 "created_at": iso(self.created_at), "updated_at": iso(self.updated_at)}
 
-    def detail_dict(self):
-        d = self.summary_dict()
+    def detail_dict(self, alloc_status=None):
+        d = self.summary_dict(alloc_status=alloc_status)
         d.update({
             "baseline": {"people_affected": self.people_affected, "injured": self.injured,
                          "trapped": self.trapped, "immediate_danger": self.immediate_danger},

@@ -2,13 +2,14 @@
 import json
 
 from flask import Blueprint, jsonify, request
+from sqlalchemy.orm import selectinload
 
 from extensions import db
 from models import (RESOURCE_TYPES, RETURNABLE_TYPES, URGENCY_LEVELS, URGENCY_RANK,
                     AllocationRecord, Assignment, EmergencyRequest, Incident, SachetAlert,
                     Shortage, StatusLog)
 from routes.public import _assistance
-from services import active_assignments_for, refresh_incident
+from services import active_assignments_for, incident_allocation_statuses, refresh_incident
 from utils import (ApiError, as_bool, as_int, as_text, body, coords, current_user_id,
                    get_or_404, log, role_required, utcnow)
 
@@ -51,8 +52,18 @@ def _active_incident(incident_id):
 @role_required("coordinator")
 def list_incidents():
     status = request.args.get("status", "active")
-    q = Incident.query if status == "all" else Incident.query.filter_by(status=status)
-    rows = [i.summary_dict() for i in q.all()]
+    q = Incident.query.options(selectinload(Incident.requests), selectinload(Incident.alerts))
+    if status != "all":
+        q = q.filter_by(status=status)
+    incidents = q.all()
+    statuses = incident_allocation_statuses(incidents)
+    include_detail = request.args.get("include") == "detail"
+    rows = [
+        i.detail_dict(alloc_status=statuses.get(i.id))
+        if include_detail
+        else i.summary_dict(alloc_status=statuses.get(i.id))
+        for i in incidents
+    ]
     order = {"Not allocated": 0, "Awaiting approval": 1}
     rows.sort(key=lambda r: (-URGENCY_RANK.get(r["urgency"], 0),
                              order.get(r["allocation_status"], 2), r["created_at"]))

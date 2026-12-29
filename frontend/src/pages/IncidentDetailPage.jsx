@@ -15,11 +15,11 @@ export default function IncidentDetailPage() {
   const { id } = useParams()
   const [incident, setIncident] = useState(null)
   const [error, setError] = useState('')
-  const [loading, setLoading] = useState(true)
+  const [loadedId, setLoadedId] = useState(null)
+  const loading = loadedId !== id
 
   useEffect(() => {
     let active = true
-    setLoading(true)
     fetchPublicIncident(id)
       .then((data) => {
         if (!active) return
@@ -32,7 +32,7 @@ export default function IncidentDetailPage() {
         setError(loadError.message || 'Unable to load this incident.')
       })
       .finally(() => {
-        if (active) setLoading(false)
+        if (active) setLoadedId(id)
       })
     return () => {
       active = false
@@ -103,22 +103,24 @@ export default function IncidentDetailPage() {
               </div>
             </div>
 
-            <div className="rn-card">
-              <h2 className="rn-card-heading">Nearby relief centres</h2>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                {(incident.nearbyCentres || []).map((c) => (
-                  <div key={c.name}>
-                    <strong style={{ color: 'var(--navy-900)', fontSize: '0.94rem' }}>
-                      {c.name}
-                    </strong>
-                    <div style={{ fontSize: '0.84rem', color: 'var(--slate-600)' }}>
-                      <MapPin size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                      {c.area} · {c.distance}
+            {(incident.nearbyCentres || []).length > 0 && (
+              <div className="rn-card">
+                <h2 className="rn-card-heading">Nearby relief centres</h2>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  {incident.nearbyCentres.map((c) => (
+                    <div key={c.name}>
+                      <strong style={{ color: 'var(--navy-900)', fontSize: '0.94rem' }}>
+                        {c.name}
+                      </strong>
+                      <div style={{ fontSize: '0.84rem', color: 'var(--slate-600)' }}>
+                        <MapPin size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                        {c.area} · {c.distance}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="rn-helpline-box" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
               <strong style={{ color: 'var(--navy-900)', fontSize: '0.92rem' }}>

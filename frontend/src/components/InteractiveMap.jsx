@@ -12,6 +12,15 @@ function escapeHtml(value) {
 }
 
 function getMarkerVisual(marker) {
+  if (marker.type === 'centre') {
+    return {
+      bg: '#0f766e',
+      border: '#99f6e4',
+      label: marker.shortLabel || 'C',
+      pulse: false,
+    }
+  }
+
   if (marker.type === 'responder') {
     const isBusy =
       String(marker.status || '').toLowerCase() === 'on mission' ||
@@ -37,6 +46,14 @@ function getMarkerVisual(marker) {
     return { bg: '#dc2626', border: '#fecaca', label: '!', pulse: true }
   }
   return { bg: '#2563eb', border: '#bfdbfe', label: '★', pulse: false }
+}
+
+function validCoordinatePair(point) {
+  return (
+    Array.isArray(point) &&
+    point.length === 2 &&
+    point.every((coordinate) => typeof coordinate === 'number' && Number.isFinite(coordinate))
+  )
 }
 
 /**
@@ -97,7 +114,7 @@ export default function InteractiveMap({
     const boundsPoints = []
 
     routes.forEach((route) => {
-      if (!route?.from || !route?.to) return
+      if (!validCoordinatePair(route?.from) || !validCoordinatePair(route?.to)) return
       const line = L.polyline([route.from, route.to], {
         color: route.color || '#2563eb',
         weight: 3.5,
@@ -112,7 +129,12 @@ export default function InteractiveMap({
     })
 
     markers.forEach((marker) => {
-      if (typeof marker.lat !== 'number' || typeof marker.lng !== 'number') return
+      if (
+        typeof marker.lat !== 'number' ||
+        !Number.isFinite(marker.lat) ||
+        typeof marker.lng !== 'number' ||
+        !Number.isFinite(marker.lng)
+      ) return
       const visual = getMarkerVisual(marker)
       const selectedRing = marker.isSelected
         ? 'box-shadow: 0 0 0 5px rgba(37, 99, 235, 0.35), 0 4px 12px rgba(15,23,42,0.35); transform: scale(1.12);'

@@ -22,6 +22,7 @@ import DashboardLayout from '../components/DashboardLayout.jsx'
 import InteractiveMap from '../components/InteractiveMap.jsx'
 import { StatusBadge, UrgencyBadge } from '../components/StatusBadges.jsx'
 import { clearAuthSession } from '../services/authService.js'
+import { IS_BACKEND_ENABLED } from '../services/apiClient.js'
 import { disasterApi } from '../services/disasterApi.js'
 import { loadOpsState } from '../services/disasterStore.js'
 
@@ -41,7 +42,17 @@ function formatTime(iso) {
 
 export default function ResponderDashboard({ session }) {
   const navigate = useNavigate()
-  const [opsState, setOpsState] = useState(() => loadOpsState())
+  const [opsState, setOpsState] = useState(() =>
+    IS_BACKEND_ENABLED
+      ? {
+          requests: [],
+          responders: [],
+          dispatchAssignments: [],
+          notifications: [],
+          backendConnected: false,
+        }
+      : loadOpsState()
+  )
   const [activeTab, setActiveTab] = useState('assignments')
   const [assignmentBucket, setAssignmentBucket] = useState('new') // new | active | completed | all
   const [toast, setToast] = useState(null)
@@ -70,7 +81,9 @@ export default function ResponderDashboard({ session }) {
         .then((next) => {
           if (active) setOpsState(next)
         })
-        .catch(() => {})
+        .catch((error) => {
+          if (active) showToast('error', error.message || 'Unable to sync assignments.')
+        })
     }
     syncState()
     window.addEventListener('storage', syncState)
@@ -80,7 +93,7 @@ export default function ResponderDashboard({ session }) {
       window.removeEventListener('storage', syncState)
       window.clearInterval(timer)
     }
-  }, [])
+  }, [showToast])
 
   const responderProfile = useMemo(
     () => (opsState?.responders || []).find((r) => Number(r.id) === responderId) || null,
@@ -95,7 +108,7 @@ export default function ResponderDashboard({ session }) {
       .filter((a) => Number(a.responderId) === responderId)
       .map((assignment) => ({
         ...assignment,
-        request: requests.find((r) => r.id === assignment.requestId) || null,
+        request: assignment.request || requests.find((r) => r.id === assignment.requestId) || null,
       }))
       .sort((a, b) => new Date(b.updatedAt || b.sentAt) - new Date(a.updatedAt || a.sentAt))
   }, [opsState, responderId])
@@ -155,7 +168,12 @@ export default function ResponderDashboard({ session }) {
         setAssignmentBucket('active')
         showToast('success', 'Assignment accepted. Mission is now Active.')
       } else {
-        showToast('error', 'Assignment declined & reassigned to next nearest responder.')
+        showToast(
+          'success',
+          IS_BACKEND_ENABLED
+            ? 'Assignment declined.'
+            : 'Assignment declined & reassigned to next nearest responder.'
+        )
       }
     } catch (err) {
       showToast('error', err.message)
@@ -178,6 +196,19 @@ export default function ResponderDashboard({ session }) {
     }
   }
 
+  const handleMarkNotificationRead = async (notificationId) => {
+    try {
+      const next = await disasterApi.markNotificationRead(
+        notificationId,
+        'responder',
+        responderId
+      )
+      setOpsState(next)
+    } catch (error) {
+      showToast('error', error.message || 'Unable to update notification.')
+    }
+  }
+
   const handleLogout = () => {
     clearAuthSession()
     navigate('/responder/login', { replace: true })
@@ -186,7 +217,9 @@ export default function ResponderDashboard({ session }) {
   const missionMapData = useMemo(() => {
     const markers = []
     const routes = []
-    if (responderProfile) {
+    const hasResponderCoordinates =
+      Number.isFinite(responderProfile?.lat) && Number.isFinite(responderProfile?.lng)
+    if (responderProfile && hasResponderCoordinates) {
       markers.push({
         id: `me-${responderProfile.id}`,
         lat: responderProfile.lat,
@@ -203,7 +236,9 @@ export default function ResponderDashboard({ session }) {
       .filter((a) => !['Declined', 'Timeout'].includes(a.responseStatus))
       .forEach((a) => {
         if (!a.request) return
-        markers.push({
+        const hasRequestCoordinates =
+          Number.isFinite(a.request.lat) && Number.isFinite(a.request.lng)
+        if (hasRequestCoordinates) markers.push({
           id: `v-${a.id}`,
           lat: a.request.lat,
           lng: a.request.lng,
@@ -214,7 +249,7 @@ export default function ResponderDashboard({ session }) {
           urgency: a.request.urgency,
           meta: `${a.distanceKm} km · ETA ${a.etaMinutes} min`,
         })
-        if (responderProfile && a.missionStatus !== 'Completed') {
+        if (hasResponderCoordinates && hasRequestCoordinates && a.missionStatus !== 'Completed') {
           routes.push({
             id: `rt-${a.id}`,
             from: [responderProfile.lat, responderProfile.lng],
@@ -344,15 +379,28 @@ export default function ResponderDashboard({ session }) {
                       <StatusBadge status={assignment.missionStatus} />
                     </div>
                     <div style={{ fontSize: '0.8rem', color: 'var(--slate-500)', marginTop: 4 }}>
-                      {assignment.distanceKm} km from your base · ETA {assignment.etaMinutes} min · Assigned{' '}
+                      {Number.isFinite(assignment.distanceKm)
+                        ? `${assignment.distanceKm} km from your base`
+                        : 'Distance unavailable'} · ETA{' '}
+                      {Number.isFinite(assignment.etaMinutes)
+                        ? `${assignment.etaMinutes} min`
+                        : 'unavailable'} · Assigned{' '}
                       {formatTime(assignment.sentAt)}
                     </div>
                   </div>
                   <div className="responder-eta-pill">
                     <Navigation size={14} />
-                    <strong>{assignment.distanceKm} km</strong> ·{' '}
+                    <strong>
+                      {Number.isFinite(assignment.distanceKm)
+                        ? `${assignment.distanceKm} km`
+                        : '—'}
+                    </strong> ·{' '}
                     <Clock size={14} />
-                    <strong>{assignment.etaMinutes} min</strong>
+                    <strong>
+                      {Number.isFinite(assignment.etaMinutes)
+                        ? `${assignment.etaMinutes} min`
+                        : '—'}
+                    </strong>
                   </div>
                 </div>
 
@@ -369,7 +417,9 @@ export default function ResponderDashboard({ session }) {
                       </div>
                     </div>
                   ) : (
-                    <div>{req?.description}</div>
+                    <div>
+                      {req?.description || 'See assignment details and contact victim or coordinator if needed.'}
+                    </div>
                   )}
                 </div>
 
@@ -408,7 +458,7 @@ export default function ResponderDashboard({ session }) {
                 )}
 
                 {/* Map + Open in Google Maps */}
-                {req && typeof req.lat === 'number' && typeof req.lng === 'number' && (
+                {req && Number.isFinite(req.lat) && Number.isFinite(req.lng) && (
                   <div>
                     <InteractiveMap
                       markers={[
@@ -424,7 +474,9 @@ export default function ResponderDashboard({ session }) {
                           urgency: req.urgency,
                           isSelected: true,
                         },
-                        ...(responderProfile
+                        ...(responderProfile &&
+                        Number.isFinite(responderProfile.lat) &&
+                        Number.isFinite(responderProfile.lng)
                           ? [
                               {
                                 id: `task-r-${assignment.id}`,
@@ -440,7 +492,9 @@ export default function ResponderDashboard({ session }) {
                           : []),
                       ]}
                       routes={
-                        responderProfile
+                        responderProfile &&
+                        Number.isFinite(responderProfile.lat) &&
+                        Number.isFinite(responderProfile.lng)
                           ? [
                               {
                                 id: `task-rt-${assignment.id}`,
@@ -462,9 +516,9 @@ export default function ResponderDashboard({ session }) {
                       <span style={{ color: 'var(--slate-500)' }}>
                         Map: base → victim ({req.lat.toFixed(4)}, {req.lng.toFixed(4)})
                       </span>
-                      {googleMapsUrl && (
+                      {(assignment.mapsLink || googleMapsUrl) && (
                         <a
-                          href={googleMapsUrl}
+                          href={assignment.mapsLink || googleMapsUrl}
                           target="_blank"
                           rel="noreferrer"
                           className="auth-link-btn"
@@ -477,7 +531,7 @@ export default function ResponderDashboard({ session }) {
                   </div>
                 )}
 
-                {/* Mission Stepper: Accepted -> En Route -> Arrived -> Completed */}
+                {/* Mission Stepper: Accepted -> In Progress -> Completed */}
                 {assignment.responseStatus === 'Accepted' && (
                   <div className="mission-stepper" aria-label="Rescue Status Progression">
                     {MISSION_STAGES.map((stage, idx) => {
@@ -500,7 +554,7 @@ export default function ResponderDashboard({ session }) {
 
                 <div>
                   <label className="auth-label" style={{ display: 'block', marginBottom: 5 }}>
-                    Note (optional)
+                    Note (optional; required to decline)
                   </label>
                   <textarea
                     className="dash-textarea"
@@ -519,6 +573,7 @@ export default function ResponderDashboard({ session }) {
                       <button
                         type="button"
                         className="dash-btn"
+                        disabled={!noteVal.trim()}
                         onClick={() => handleDecision(assignment.id, 'Declined')}
                       >
                         <XCircle size={15} />
@@ -543,27 +598,13 @@ export default function ResponderDashboard({ session }) {
                       }`}
                       onClick={() => handleProgressMission(assignment.id, nextStage)}
                     >
-                      {nextStage === 'En Route' && <Truck size={15} />}
+                      {nextStage === 'In Progress' && <Truck size={15} />}
                       {nextStage === 'Arrived' && <Flag size={15} />}
                       {nextStage === 'Completed' && <CheckCircle2 size={15} />}
                       Mark as {nextStage}
                     </button>
                   )}
 
-                  {assignment.responseStatus === 'Accepted' &&
-                    assignment.missionStatus !== 'Completed' &&
-                    MISSION_STAGES.filter(
-                      (s) => s !== assignment.missionStatus && s !== nextStage
-                    ).map((stage) => (
-                      <button
-                        key={stage}
-                        type="button"
-                        className="dash-btn"
-                        onClick={() => handleProgressMission(assignment.id, stage)}
-                      >
-                        Set {stage}
-                      </button>
-                    ))}
                 </div>
               </article>
             )
@@ -603,12 +644,7 @@ export default function ResponderDashboard({ session }) {
                 type="button"
                 className="dash-btn"
                 onClick={async () => {
-                  const next = await disasterApi.markNotificationRead(
-                    'all',
-                    'responder',
-                    responderId
-                  )
-                  setOpsState(next)
+                  await handleMarkNotificationRead('all')
                 }}
               >
                 <CheckCheck size={14} />
@@ -630,14 +666,7 @@ export default function ResponderDashboard({ session }) {
                     <button
                       type="button"
                       className="dash-btn dash-btn--blue"
-                      onClick={async () => {
-                        const next = await disasterApi.markNotificationRead(
-                          n.id,
-                          'responder',
-                          responderId
-                        )
-                        setOpsState(next)
-                      }}
+                      onClick={() => handleMarkNotificationRead(n.id)}
                     >
                       Mark Read
                     </button>
@@ -650,6 +679,11 @@ export default function ResponderDashboard({ session }) {
                 </p>
               </div>
             ))}
+            {myNotifications.length === 0 && (
+              <div className="ops-card" role="status">
+                You have no notifications.
+              </div>
+            )}
           </div>
         </section>
       )}

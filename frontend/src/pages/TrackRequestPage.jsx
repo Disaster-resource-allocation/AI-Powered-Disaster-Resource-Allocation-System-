@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, CheckCircle2, Clock, Search, ShieldAlert } from 'lucide-react'
 import { disasterApi } from '../services/disasterApi.js'
@@ -19,12 +19,19 @@ function formatTime(iso) {
 
 export default function TrackRequestPage() {
   const [searchParams] = useSearchParams()
-  const [requestId, setRequestId] = useState(() => searchParams.get('id') || '')
+  const urlId = searchParams.get('id') || ''
+  const [prevUrlId, setPrevUrlId] = useState(urlId)
+  const [requestId, setRequestId] = useState(urlId)
   const [phone, setPhone] = useState('')
   const [result, setResult] = useState(null)
   const [notFound, setNotFound] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
   const [submitting, setSubmitting] = useState(false)
+
+  if (urlId !== prevUrlId) {
+    setPrevUrlId(urlId)
+    setRequestId(urlId)
+  }
 
   const handleTrack = async (e) => {
     e?.preventDefault()
@@ -42,10 +49,6 @@ export default function TrackRequestPage() {
       setSubmitting(false)
     }
   }
-
-  useEffect(() => {
-    setRequestId(searchParams.get('id') || '')
-  }, [searchParams])
 
   return (
     <div className="home-shell">
@@ -84,7 +87,7 @@ export default function TrackRequestPage() {
               type="text"
               className="dash-input"
               style={{ width: '100%', height: 44 }}
-              placeholder="e.g., REQ-1042 or INC-..."
+              placeholder="e.g., REQ-1042"
               value={requestId}
               onChange={(e) => setRequestId(e.target.value)}
               required
@@ -131,7 +134,8 @@ export default function TrackRequestPage() {
                   {result.request.clientRef || `#${result.request.id}`}
                 </h2>
                 <p style={{ margin: '3px 0 0', fontSize: '0.84rem', color: 'var(--slate-600)' }}>
-                  {result.request.disasterType} • {result.request.location}
+                  {result.request.disasterType}
+                  {result.request.location ? ` • ${result.request.location}` : ''}
                 </p>
               </div>
               <span

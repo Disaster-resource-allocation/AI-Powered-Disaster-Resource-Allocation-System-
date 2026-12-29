@@ -1,4 +1,3 @@
-import { useEffect } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom'
 import { ArrowLeft, Search, ShieldAlert } from 'lucide-react'
 import App from './App.jsx'
@@ -10,30 +9,12 @@ import HomePage from './pages/HomePage.jsx'
 import IncidentDetailPage from './pages/IncidentDetailPage.jsx'
 import ResponderDashboard from './pages/ResponderDashboard.jsx'
 import TrackRequestPage from './pages/TrackRequestPage.jsx'
-import { ingestVictimLocalReports, loadOpsState } from './services/disasterStore.js'
 import './styles/dashboards.css'
 
 /**
- * Wraps the existing Victim Emergency Request page (`App.jsx`) without modifying it,
- * while syncing submitted victim reports into the shared operational state.
+ * Wraps the Victim Emergency Request page (`App.jsx`) with ReliefNet portal navigation.
  */
 function VictimIntakeBridge() {
-  useEffect(() => {
-    ingestVictimLocalReports(loadOpsState())
-
-    const originalSetItem = window.localStorage.setItem.bind(window.localStorage)
-    window.localStorage.setItem = function patchedSetItem(key, value) {
-      originalSetItem(key, value)
-      if (key === 'emergency_incident_reports') {
-        ingestVictimLocalReports(loadOpsState())
-      }
-    }
-
-    return () => {
-      window.localStorage.setItem = originalSetItem
-    }
-  }, [])
-
   return (
     <div className="victim-bridge-wrap">
       <div className="victim-portal-bar">

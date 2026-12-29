@@ -16,6 +16,23 @@ const FALLBACK_COORDS = [
   { lat: 13.3526, lng: 74.7031 },
 ]
 
+const memoryStorage = new Map()
+const storage = {
+  getItem(key) {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      return window.localStorage.getItem(key)
+    }
+    return memoryStorage.has(key) ? memoryStorage.get(key) : null
+  },
+  setItem(key, value) {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(key, value)
+      return
+    }
+    memoryStorage.set(key, String(value))
+  },
+}
+
 function createInitialOpsState() {
   const requests = createInitialRequests()
   const responders = createInitialResponders()
@@ -31,7 +48,7 @@ function createInitialOpsState() {
 export function loadOpsState() {
   let state
   try {
-    const raw = window.localStorage.getItem(OPS_STATE_KEY)
+    const raw = storage.getItem(OPS_STATE_KEY)
     state = raw ? JSON.parse(raw) : null
   } catch {
     state = null
@@ -52,7 +69,7 @@ export function loadOpsState() {
 }
 
 export function saveOpsState(state) {
-  window.localStorage.setItem(OPS_STATE_KEY, JSON.stringify(state))
+  storage.setItem(OPS_STATE_KEY, JSON.stringify(state))
   return state
 }
 
@@ -63,7 +80,7 @@ export function resetOpsState() {
 function updateVictimReportTracking(clientRef, fields) {
   if (!clientRef) return
   try {
-    const raw = window.localStorage.getItem(VICTIM_STORAGE_KEY)
+    const raw = storage.getItem(VICTIM_STORAGE_KEY)
     const parsed = raw ? JSON.parse(raw) : []
     if (!Array.isArray(parsed)) return
     let changed = false
@@ -75,7 +92,7 @@ function updateVictimReportTracking(clientRef, fields) {
       return item
     })
     if (changed) {
-      window.localStorage.setItem(VICTIM_STORAGE_KEY, JSON.stringify(updated))
+      storage.setItem(VICTIM_STORAGE_KEY, JSON.stringify(updated))
     }
   } catch {
     // ignore storage errors
@@ -98,7 +115,7 @@ function appendLog(state, { entityType, entityId, who, action, item, note }) {
 export function ingestVictimLocalReports(currentState) {
   let victimReports = []
   try {
-    const raw = window.localStorage.getItem(VICTIM_STORAGE_KEY)
+    const raw = storage.getItem(VICTIM_STORAGE_KEY)
     const parsed = raw ? JSON.parse(raw) : []
     if (Array.isArray(parsed)) victimReports = parsed
   } catch {
@@ -211,11 +228,136 @@ export function ingestVictimLocalReports(currentState) {
   return state
 }
 
+const ASSISTANCE_CODE_LABELS = {
+  rescue: 'Rescue',
+  medical: 'Medical Assistance',
+  food: 'Food',
+  water: 'Drinking Water',
+  shelter: 'Shelter',
+  medicines: 'Medicines',
+  transport: 'Transportation',
+  other: 'Other',
+}
+
+export function submitRequestInStore(payload) {
+  const peopleAffected = Number(payload.people_affected)
+  const injured = Number(payload.injured || 0)
+  const trapped = Number(payload.trapped || 0)
+  if (!Number.isInteger(peopleAffected) || peopleAffected < 1) {
+    throw new Error("'people_affected' must be at least 1")
+  }
+  if (peopleAffected < Math.max(injured, trapped)) {
+    throw new Error("'people_affected' cannot be less than injured or trapped")
+  }
+
+  const state = loadOpsState()
+  const newId = state.nextIds.request++
+  const code = `REQ-${1000 + newId}`
+  const nowIso = new Date().toISOString()
+  const assistanceCodes = Array.isArray(payload.assistance) ? payload.assistance : []
+  const helpNeeded = assistanceCodes.map((c) => ASSISTANCE_CODE_LABELS[c] || c)
+
+  const ai = classifyRequestUrgency({
+    disasterType: payload.disaster_type,
+    peopleAffected,
+    injuries: injured,
+    trappedPeople: trapped,
+    immediateDanger: Boolean(payload.immediate_danger),
+    medicalResponseRequired: Boolean(payload.urgent_medical_need),
+    helpNeeded,
+  })
+  const demand = predictResourceDemand({
+    disasterType: payload.disaster_type,
+    peopleAffected,
+    injuries: injured,
+    trappedPeople: trapped,
+    immediateDanger: Boolean(payload.immediate_danger),
+    medicalResponseRequired: Boolean(payload.urgent_medical_need),
+    helpNeeded,
+    urgency: ai.urgency,
+  })
+
+  const fallbackCoord = FALLBACK_COORDS[newId % FALLBACK_COORDS.length]
+  const lat = Number.isFinite(Number(payload.lat)) ? Number(payload.lat) : fallbackCoord.lat
+  const lng = Number.isFinite(Number(payload.lng)) ? Number(payload.lng) : fallbackCoord.lng
+  const location = String(payload.address || '').trim() || `${lat}, ${lng}`
+
+  state.requests.unshift({
+    id: newId,
+    clientRef: code,
+    victimName: String(payload.contact_name || '').trim(),
+    victimContact: String(payload.contact_phone || '').trim(),
+    disasterType: payload.disaster_type || 'Other',
+    description:
+      payload.description ||
+      `${payload.disaster_type || 'Emergency'} at ${location}. ${peopleAffected} affected, ${injured} injured, ${trapped} trapped.`,
+    location,
+    lat,
+    lng,
+    peopleAffected,
+    injuredPeople: injured,
+    injuries: injured,
+    trappedPeople: trapped,
+    trapped,
+    immediateDanger: Boolean(payload.immediate_danger),
+    medicalResponseRequired: Boolean(payload.urgent_medical_need),
+    helpNeeded,
+    assistance: assistanceCodes,
+    status: 'pending',
+    verified: false,
+    viewedByCoordinator: false,
+    incidentId: null,
+    assignedResponderId: null,
+    assignedResponderName: null,
+    assignedEtaMinutes: null,
+    urgency: ai.urgency,
+    urgencyScore: ai.score,
+    urgencyReason: ai.reason,
+    urgencySource: 'model',
+    predictedDemand: demand,
+    rejectionReason: '',
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  })
+
+  state.notifications.unshift({
+    id: state.nextIds.notification++,
+    targetRole: 'coordinator',
+    userId: 1,
+    requestId: newId,
+    senderName: 'Victim Emergency Intake',
+    type: 'new_request',
+    title: `New ${ai.urgency} ${payload.disaster_type || 'Emergency'} (${code})`,
+    message: `${peopleAffected} affected at ${location}. Requires verification & approval.`,
+    isRead: false,
+    createdAt: nowIso,
+  })
+
+  appendLog(state, {
+    entityType: 'request',
+    entityId: newId,
+    who: 'System',
+    action: `Request submitted (${ai.urgency})`,
+    item: code,
+    note: `${peopleAffected} affected`,
+  })
+
+  saveOpsState(state)
+  return {
+    id: newId,
+    code,
+    status: 'Pending verification',
+    message: 'Request received. Save your request ID to track it.',
+  }
+}
+
 export function trackRequestInStore(requestIdOrRef, phone = '') {
   const state = loadOpsState()
   const cleanRef = String(requestIdOrRef || '').trim().toLowerCase()
-  const cleanPhone = String(phone || '').replace(/\s+/g, '').toLowerCase()
-  if (!cleanRef) return null
+  const cleanPhone = String(phone || '').replace(/[\s\-()]/g, '').toLowerCase()
+  if (!cleanRef) {
+    throw new Error('No request found with that ID and phone number.')
+  }
 
   const req = state.requests.find((r) => {
     const matchesRef =
@@ -224,11 +366,13 @@ export function trackRequestInStore(requestIdOrRef, phone = '') {
       `#${r.id}` === cleanRef
     if (!matchesRef) return false
     if (!cleanPhone) return true
-    const reqPhone = String(r.victimContact || '').replace(/\s+/g, '').toLowerCase()
-    return reqPhone.includes(cleanPhone) || reqPhone.includes('intake')
+    const reqPhone = String(r.victimContact || '').replace(/[\s\-()]/g, '').toLowerCase()
+    return reqPhone === cleanPhone || reqPhone.includes(cleanPhone) || reqPhone.includes('intake')
   })
 
-  if (!req) return null
+  if (!req) {
+    throw new Error('No request found with that ID and phone number.')
+  }
 
   const attempts = state.dispatchAssignments.filter((a) => a.requestId === req.id)
   const activeAttempt =
@@ -243,7 +387,7 @@ export function trackRequestInStore(requestIdOrRef, phone = '') {
   const isOnWay =
     req.status === 'in_progress' ||
     req.status === 'completed' ||
-    ['Accepted', 'En Route', 'Arrived', 'Completed'].includes(activeAttempt?.missionStatus)
+    ['Accepted', 'In Progress', 'En Route', 'Arrived', 'Completed'].includes(activeAttempt?.missionStatus)
   const isCompleted = req.status === 'completed' || activeAttempt?.missionStatus === 'Completed'
 
   let badgeLabel = 'Under review'
@@ -256,6 +400,7 @@ export function trackRequestInStore(requestIdOrRef, phone = '') {
   return {
     request: req,
     badgeLabel,
+    reason: req.rejectionReason || undefined,
     assignedResponder: activeAttempt
       ? `${activeAttempt.responderName} (${activeAttempt.responderCode})`
       : req.assignedResponderName,
@@ -444,55 +589,82 @@ export function handleAlertActionInStore({
   alertId,
   action, // 'create_incident' | 'attach' | 'discard'
   incidentId = null,
+  reason = '',
+  disasterType = '',
+  title = '',
+  area = '',
+  lat = null,
+  lng = null,
+  urgency = '',
+  peopleAffected = 0,
+  injured = 0,
+  trapped = 0,
+  immediateDanger = null,
   actorName = 'Asha',
 }) {
   const state = loadOpsState()
   const alert = state.alerts.find((a) => a.id === Number(alertId))
   if (!alert) throw new Error('Alert not found.')
+  if (alert.status !== 'pending') throw new Error(`Alert is already ${alert.status}.`)
 
   const nowIso = new Date().toISOString()
   if (action === 'discard') {
+    if (!String(reason || '').trim()) throw new Error('A discard reason is required.')
     alert.status = 'discarded'
+    alert.discard_reason = String(reason).trim()
     appendLog(state, {
       entityType: 'alert',
       entityId: alert.id,
       who: actorName,
       action: 'Alert discarded',
       item: `Alert #${alert.id}`,
-      note: alert.title,
+      note: alert.discard_reason,
     })
   } else if (action === 'attach') {
-    const inc = state.incidents.find((i) => i.id === Number(incidentId)) || state.incidents[0]
+    const inc = state.incidents.find((i) => i.id === Number(incidentId))
+    if (!inc) throw new Error('Select an active incident before attaching this alert.')
+    if (inc.status === 'resolved') throw new Error('Cannot attach to a resolved incident.')
     alert.status = 'verified'
-    alert.linkedIncidentId = inc ? inc.id : null
+    alert.linkedIncidentId = inc.id
     appendLog(state, {
       entityType: 'alert',
       entityId: alert.id,
       who: actorName,
       action: 'Alert verified & attached to incident',
       item: `Alert #${alert.id}`,
-      note: inc ? inc.title : alert.location,
+      note: inc.title,
     })
   } else if (action === 'create_incident') {
     alert.status = 'verified'
     const newIncId = state.nextIds.incident++
+    const affectedCount = Math.max(0, Number(peopleAffected) || 0)
+    const chosenUrgency =
+      urgency || (alert.severity === 'Severe' || alert.severity === 'Extreme' ? 'Critical' : 'High')
     state.incidents.unshift({
       id: newIncId,
-      title: alert.title,
-      disasterType: alert.title.toLowerCase().includes('landslide') ? 'Landslide' : 'Flood',
-      location: alert.location,
-      lat: 13.3409,
-      lng: 74.7421,
-      urgency: alert.severity === 'Severe' ? 'Critical' : 'High',
+      title: String(title || '').trim() || alert.title,
+      disasterType:
+        String(disasterType || '').trim() ||
+        (alert.title.toLowerCase().includes('landslide') ? 'Landslide' : 'Flood'),
+      location: String(area || '').trim() || alert.location || 'Reported area',
+      lat: Number.isFinite(Number(lat)) ? Number(lat) : 13.3409,
+      lng: Number.isFinite(Number(lng)) ? Number(lng) : 74.7421,
+      urgency: chosenUrgency,
       verified: true,
       showOnPublic: true,
-      peopleAffected: 35,
-      injuries: 0,
-      trapped: 0,
-      immediateDanger: alert.severity === 'Severe',
+      peopleAffected: affectedCount,
+      injuries: Math.max(0, Number(injured) || 0),
+      trapped: Math.max(0, Number(trapped) || 0),
+      immediateDanger:
+        immediateDanger !== null ? Boolean(immediateDanger) : alert.severity === 'Severe',
       status: 'open',
       allocationStatus: 'Not allocated',
-      estimatedNeeds: { foodPackets: 35, drinkingWaterL: 105, medicalKits: 4, rescueTeams: 1 },
+      estimatedNeeds: {
+        foodPackets: affectedCount * 2 || 35,
+        drinkingWaterL: affectedCount * 3 || 105,
+        medicalKits: Math.max(1, Number(injured) || 4),
+        rescueTeams: Math.max(1, Math.ceil((Number(trapped) || 0) / 5)),
+      },
       nearbyCentres: [{ name: 'Udupi Relief Centre', area: 'Udupi city', distance: '8 km' }],
       createdAt: nowIso,
     })
@@ -512,25 +684,109 @@ export function handleAlertActionInStore({
 
 export function updateIncidentInStore({
   incidentId,
+  title,
+  disasterType,
+  location,
+  lat,
+  lng,
+  peopleAffected,
+  injuries,
+  trapped,
+  immediateDanger,
+  urgency,
+  reason,
+  urgencySource,
   estimatedNeeds,
+  resetNeeds,
   showOnPublic,
   status,
   detachRequestId,
+  detachAlertId,
   actorName = 'Asha',
 }) {
   const state = loadOpsState()
   const inc = state.incidents.find((i) => i.id === Number(incidentId))
   if (!inc) throw new Error('Incident not found.')
 
-  if (estimatedNeeds) {
-    inc.estimatedNeeds = { ...inc.estimatedNeeds, ...estimatedNeeds }
+  if (typeof title === 'string' && title.trim()) inc.title = title.trim()
+  if (typeof disasterType === 'string' && disasterType.trim()) inc.disasterType = disasterType.trim()
+  if (typeof location === 'string') inc.location = location.trim()
+  if (lat !== undefined && lng !== undefined) {
+    inc.lat = lat === null || lat === '' ? null : Number(lat)
+    inc.lng = lng === null || lng === '' ? null : Number(lng)
   }
+  if (peopleAffected !== undefined) inc.peopleAffected = Math.max(0, Number(peopleAffected) || 0)
+  if (injuries !== undefined) inc.injuries = Math.max(0, Number(injuries) || 0)
+  if (trapped !== undefined) inc.trapped = Math.max(0, Number(trapped) || 0)
+  if (typeof immediateDanger === 'boolean') inc.immediateDanger = immediateDanger
+
+  if (urgencySource === 'auto') {
+    inc.urgencySource = 'auto'
+    const linked = state.requests.filter((r) => r.incidentId === inc.id && r.urgency)
+    if (linked.length > 0) {
+      const rank = { Critical: 4, High: 3, Medium: 2, Low: 1 }
+      inc.urgency = linked.reduce(
+        (best, r) => ((rank[r.urgency] || 0) > (rank[best] || 0) ? r.urgency : best),
+        linked[0].urgency
+      )
+    }
+    appendLog(state, {
+      entityType: 'incident',
+      entityId: inc.id,
+      who: actorName,
+      action: 'Urgency reset to automatic',
+      item: `Incident #${inc.id}`,
+      note: inc.urgency,
+    })
+  } else if (urgency) {
+    inc.urgency = urgency
+    inc.urgencySource = 'coordinator'
+    appendLog(state, {
+      entityType: 'incident',
+      entityId: inc.id,
+      who: actorName,
+      action: `Urgency overridden to ${urgency}`,
+      item: `Incident #${inc.id}`,
+      note: reason || inc.title,
+    })
+  }
+
+  if (resetNeeds) {
+    const people = inc.peopleAffected || 0
+    inc.estimatedNeeds = {
+      foodPackets: people * 2,
+      drinkingWaterL: people * 3,
+      medicalKits: Math.max(inc.injuries || 0, Math.ceil(people * 0.05)),
+      rescueTeams: Math.max(1, Math.ceil((inc.trapped || 0) / 5)),
+      medicines: people > 0 ? Math.max(1, Math.ceil(people / 10)) : 0,
+      shelter: Math.ceil(people * 0.2),
+      blankets: people,
+      transport: people > 0 ? Math.max(1, Math.ceil(people / 20)) : 0,
+    }
+    inc.needsEdited = false
+  } else if (estimatedNeeds) {
+    inc.estimatedNeeds = { ...inc.estimatedNeeds, ...estimatedNeeds }
+    inc.needsEdited = true
+  }
+
   if (typeof showOnPublic === 'boolean') {
     inc.showOnPublic = showOnPublic
   }
+
   if (status) {
+    if (status === 'resolved') {
+      const hasActiveAssignments = state.dispatchAssignments.some(
+        (a) =>
+          a.incidentId === inc.id &&
+          !['Declined', 'Timeout'].includes(a.responseStatus) &&
+          a.missionStatus !== 'Completed'
+      )
+      if (hasActiveAssignments) {
+        throw new Error('Responders still have active assignments for this incident.')
+      }
+      inc.allocationStatus = 'Completed'
+    }
     inc.status = status
-    if (status === 'resolved') inc.allocationStatus = 'Completed'
     appendLog(state, {
       entityType: 'incident',
       entityId: inc.id,
@@ -540,11 +796,25 @@ export function updateIncidentInStore({
       note: inc.title,
     })
   }
+
   if (detachRequestId) {
     const req = state.requests.find((r) => r.id === Number(detachRequestId))
-    if (req) req.incidentId = null
+    if (req) {
+      req.incidentId = null
+      req.status = 'pending'
+      req.verified = false
+    }
   }
 
+  if (detachAlertId) {
+    const alert = state.alerts.find((a) => a.id === Number(detachAlertId))
+    if (alert) {
+      alert.linkedIncidentId = null
+      alert.status = 'pending'
+    }
+  }
+
+  inc.updatedAt = new Date().toISOString()
   return saveOpsState(state)
 }
 
@@ -552,6 +822,10 @@ export function generateAllocationForIncidentInStore(incidentId, actorName = 'As
   const state = loadOpsState()
   const inc = state.incidents.find((i) => i.id === Number(incidentId))
   if (!inc) throw new Error('Incident not found.')
+  if (inc.status === 'resolved') throw new Error('Incident is resolved.')
+  if (!Number.isFinite(Number(inc.lat)) || !Number.isFinite(Number(inc.lng))) {
+    throw new Error('Set the incident location (lat/lng) before allocating.')
+  }
 
   const existing = state.resourceAllocations.find(
     (a) => a.incidentId === inc.id && a.status === 'Proposed'
@@ -565,12 +839,14 @@ export function generateAllocationForIncidentInStore(incidentId, actorName = 'As
     rescueTeams: 1,
   }
 
-  const findItemMatch = (itemName, neededQty) => {
+  const findItemMatch = (itemName, neededQty, lineIdx) => {
     for (const c of state.centres) {
       const found = c.items.find((it) => it.name.toLowerCase() === itemName.toLowerCase())
       if (found) {
         const allocated = Math.min(neededQty, found.available)
         return {
+          id: `${inc.id}-${found.id}-${lineIdx}`,
+          itemId: found.id,
           item: itemName,
           needed: neededQty,
           centreId: c.id,
@@ -578,10 +854,13 @@ export function generateAllocationForIncidentInStore(incidentId, actorName = 'As
           distance: c.distanceLabel || '10 km',
           allocated,
           shortage: Math.max(0, neededQty - allocated),
+          status: 'proposed',
         }
       }
     }
     return {
+      id: `${inc.id}-fallback-${lineIdx}`,
+      itemId: null,
       item: itemName,
       needed: neededQty,
       centreId: state.centres[0]?.id || 1,
@@ -589,6 +868,7 @@ export function generateAllocationForIncidentInStore(incidentId, actorName = 'As
       distance: '12 km',
       allocated: neededQty,
       shortage: 0,
+      status: 'proposed',
     }
   }
 
@@ -601,11 +881,11 @@ export function generateAllocationForIncidentInStore(incidentId, actorName = 'As
     peopleAffected: inc.peopleAffected,
     status: 'Proposed',
     lines: [
-      findItemMatch('Food packets', Number(needs.foodPackets) || 0),
-      findItemMatch('Drinking water (L)', Number(needs.drinkingWaterL) || 0),
-      findItemMatch('Medical kits', Number(needs.medicalKits) || 0),
-      findItemMatch('Rescue team', Number(needs.rescueTeams) || 1),
-    ],
+      findItemMatch('Food packets', Number(needs.foodPackets) || 0, 1),
+      findItemMatch('Drinking water (L)', Number(needs.drinkingWaterL) || 0, 2),
+      findItemMatch('Medical kits', Number(needs.medicalKits) || 0, 3),
+      findItemMatch('Rescue team', Number(needs.rescueTeams) || 1, 4),
+    ].filter((l) => l.needed > 0),
     selectedResponderIds: state.responders
       .filter((r) => r.availability === 'Available')
       .slice(0, 2)
@@ -658,6 +938,7 @@ export function updateResourceAllocationInStore({
 
   if (action === 'approve') {
     alloc.status = 'Approved'
+    alloc.lines = alloc.lines.map((line) => ({ ...line, status: 'approved' }))
     if (inc) inc.allocationStatus = 'In progress'
 
     // Deduct stock from centres
@@ -740,16 +1021,33 @@ export function updateResourceAllocationInStore({
   return saveOpsState(state)
 }
 
-export function addCentreInStore({ name, locationLabel, distanceLabel = '10 km' }) {
+export function addCentreInStore({ name, locationLabel, address, lat, lng, distanceLabel = '10 km' }) {
   const state = loadOpsState()
   if (!name?.trim()) throw new Error('Centre name is required.')
+  const hasLat = String(lat ?? '').trim() !== ''
+  const hasLng = String(lng ?? '').trim() !== ''
+  let coordinates = { lat: 13.45, lng: 74.74 }
+  if (hasLat || hasLng) {
+    const parsedLat = Number(lat)
+    const parsedLng = Number(lng)
+    if (
+      !hasLat ||
+      !hasLng ||
+      !Number.isFinite(parsedLat) ||
+      Math.abs(parsedLat) > 90 ||
+      !Number.isFinite(parsedLng) ||
+      Math.abs(parsedLng) > 180
+    ) {
+      throw new Error('Enter both a valid latitude and longitude.')
+    }
+    coordinates = { lat: parsedLat, lng: parsedLng }
+  }
   state.centres.push({
     id: state.nextIds.centre++,
     name: name.trim(),
-    locationLabel: locationLabel?.trim() || 'District Zone',
+    locationLabel: (address || locationLabel)?.trim() || 'District Zone',
     distanceLabel,
-    lat: 13.45,
-    lng: 74.74,
+    ...coordinates,
     items: [],
   })
   return saveOpsState(state)
@@ -759,38 +1057,71 @@ export function addInventoryItemInStore({
   centreId,
   name,
   category,
+  resourceType,
+  unit = 'units',
   total,
   available,
-  lowThreshold = 20,
+  lowThreshold,
+  lowStockThreshold,
 }) {
   const state = loadOpsState()
   const centre = state.centres.find((c) => c.id === Number(centreId))
   if (!centre) throw new Error('Centre not found.')
+  const qty = Number(total) || 0
   centre.items.push({
     id: state.nextIds.item++,
     name: name.trim(),
     category: category || 'Critical supplies',
-    total: Number(total) || 0,
-    available: Number(available) || 0,
-    lowThreshold: Number(lowThreshold) || 10,
+    resourceType: resourceType || 'water',
+    unit,
+    total: qty,
+    available: available !== undefined ? Number(available) : qty,
+    lowThreshold: Number(lowStockThreshold ?? lowThreshold) || 10,
   })
   return saveOpsState(state)
 }
 
-export function updateInventoryItemInStore({ centreId, itemId, total, available }) {
+export function updateInventoryItemInStore({ centreId, itemId, id, total, available }) {
   const state = loadOpsState()
-  const centre = state.centres.find((c) => c.id === Number(centreId))
-  const item = centre?.items.find((it) => it.id === Number(itemId))
+  const targetId = Number(itemId ?? id)
+  const centre = centreId
+    ? state.centres.find((c) => c.id === Number(centreId))
+    : state.centres.find((c) => c.items.some((it) => it.id === targetId))
+  const item = centre?.items.find((it) => it.id === targetId)
   if (!item) throw new Error('Inventory item not found.')
-  if (total !== undefined) item.total = Math.max(0, Number(total))
+  if (total !== undefined) {
+    const newTotal = Math.max(0, Number(total))
+    const delta = newTotal - item.total
+    item.total = newTotal
+    if (available === undefined) {
+      if (item.available + delta < 0) {
+        throw new Error('Total cannot go below the quantity already allocated')
+      }
+      item.available = item.available + delta
+    }
+  }
   if (available !== undefined) item.available = Math.max(0, Number(available))
   return saveOpsState(state)
 }
 
-export function addResponderInStore({ name, phone, type, base }) {
+export function deleteInventoryItemInStore(itemId) {
+  const state = loadOpsState()
+  const targetId = Number(itemId)
+  for (const centre of state.centres) {
+    const idx = centre.items.findIndex((it) => it.id === targetId)
+    if (idx !== -1) {
+      centre.items.splice(idx, 1)
+      return saveOpsState(state)
+    }
+  }
+  throw new Error('Inventory item not found.')
+}
+
+export function addResponderInStore({ name, email, phone, type, base, lat, lng }) {
   const state = loadOpsState()
   if (!name?.trim()) throw new Error('Responder name is required.')
   const id = state.nextIds.responder++
+  const tempPassword = Math.random().toString(36).slice(2, 12)
   state.responders.push({
     id,
     responderCode: `RESP-00${id}`,
@@ -801,29 +1132,73 @@ export function addResponderInStore({ name, phone, type, base }) {
     specialty: `${type || 'Rescue'} Operations`,
     vehicle: 'Field Response Vehicle',
     phone: phone?.trim() || '98450 00000',
-    email: `responder${id}@test.com`,
+    email: email?.trim() || `responder${id}@test.com`,
     availability: 'Available',
+    statusLabel: 'Available',
+    is_active: true,
     assignmentStatus: 'Idle',
     currentRequestId: null,
     currentAssignmentLabel: '—',
     distanceKm: 5.0,
     etaMinutes: 12,
-    lat: 13.43,
-    lng: 74.74,
+    lat: Number.isFinite(Number(lat)) ? Number(lat) : 13.43,
+    lng: Number.isFinite(Number(lng)) ? Number(lng) : 74.74,
     locationLabel: `${base || 'Udupi'} Base`,
   })
-  return saveOpsState(state)
+  return { ...saveOpsState(state), temporaryPassword: tempPassword }
 }
 
-export function updateResponderInStore({ responderId, availability, base, type, phone }) {
+export function updateResponderInStore({
+  responderId,
+  name,
+  email,
+  availability,
+  isActive,
+  base,
+  type,
+  phone,
+}) {
   const state = loadOpsState()
   const resp = state.responders.find((r) => r.id === Number(responderId))
   if (!resp) throw new Error('Responder not found.')
-  if (availability) resp.availability = availability
-  if (base) resp.base = base
+  if (name) resp.name = name
+  if (email) resp.email = email
+  if (typeof isActive === 'boolean') {
+    resp.is_active = isActive
+    if (!isActive) {
+      resp.availability = 'Deactivated'
+      resp.statusLabel = 'Deactivated'
+    } else if (resp.availability === 'Deactivated') {
+      resp.availability = 'Available'
+      resp.statusLabel = 'Available'
+    }
+  }
+  if (availability) {
+    resp.availability = availability
+    resp.statusLabel = availability
+    if (availability === 'Deactivated') resp.is_active = false
+    if (availability === 'Available') resp.is_active = true
+  }
+  if (base !== undefined) resp.base = base
   if (type) resp.type = type
   if (phone) resp.phone = phone
   return saveOpsState(state)
+}
+
+export function resetResponderPasswordInStore(responderId) {
+  const state = loadOpsState()
+  const resp = state.responders.find((r) => r.id === Number(responderId))
+  if (!resp) throw new Error('Responder not found.')
+  const temporaryPassword = Math.random().toString(36).slice(2, 12)
+  appendLog(state, {
+    entityType: 'responder',
+    entityId: resp.id,
+    who: 'Coordinator',
+    action: 'Password reset',
+    item: resp.name,
+    note: 'Temporary password issued',
+  })
+  return { ...saveOpsState(state), temporaryPassword }
 }
 
 export function toggleResponderAvailabilityInStore(responderId, isAvailable) {
@@ -831,6 +1206,7 @@ export function toggleResponderAvailabilityInStore(responderId, isAvailable) {
   const resp = state.responders.find((r) => r.id === Number(responderId))
   if (!resp) return state
   resp.availability = isAvailable ? 'Available' : 'Unavailable'
+  resp.statusLabel = resp.availability
   return saveOpsState(state)
 }
 
@@ -1126,7 +1502,15 @@ export function updateMissionStatusInStore({
   }
 
   const nowIso = new Date().toISOString()
-  attempt.missionStatus = missionStatus
+  const normalizedTarget =
+    missionStatus === 'En Route' || missionStatus === 'Arrived' ? 'In Progress' : missionStatus
+  if (attempt.missionStatus === 'Accepted' && normalizedTarget !== 'In Progress') {
+    throw new Error('Cannot move from accepted to completed directly. Mark as In Progress first.')
+  }
+  if (attempt.missionStatus === 'In Progress' && normalizedTarget !== 'Completed') {
+    throw new Error(`Cannot move from ${attempt.missionStatus} to ${normalizedTarget}.`)
+  }
+  attempt.missionStatus = normalizedTarget
   if (attempt.responseStatus === 'Pending') {
     attempt.responseStatus = 'Accepted'
     attempt.respondedAt = nowIso
@@ -1137,13 +1521,14 @@ export function updateMissionStatusInStore({
   const req = state.requests.find((r) => r.id === attempt.requestId)
   const resp = state.responders.find((r) => r.id === attempt.responderId)
 
-  if (missionStatus === 'Completed') {
+  if (normalizedTarget === 'Completed') {
     if (req) {
       req.status = 'completed'
       req.updatedAt = nowIso
     }
     if (resp) {
       resp.availability = 'Available'
+      resp.statusLabel = 'Available'
       resp.assignmentStatus = 'Idle'
       resp.currentRequestId = null
       resp.currentAssignmentLabel = '—'
@@ -1158,7 +1543,8 @@ export function updateMissionStatusInStore({
     }
     if (resp) {
       resp.availability = 'On assignment'
-      resp.assignmentStatus = missionStatus
+      resp.statusLabel = 'On assignment'
+      resp.assignmentStatus = normalizedTarget
       resp.currentRequestId = attempt.requestId
     }
   }

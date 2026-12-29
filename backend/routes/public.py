@@ -5,10 +5,11 @@ import re
 from datetime import timedelta
 
 from flask import Blueprint, jsonify
+from sqlalchemy.orm import selectinload
 
 from extensions import db
 from models import ASSISTANCE, DISASTER_TYPES, URGENCY_RANK, EmergencyRequest, Incident, ResourceCentre
-from services import classify_urgency, distance, public_status, track_status
+from services import classify_urgency, distance, incident_allocation_statuses, public_status, track_status
 from utils import ApiError, as_bool, as_int, as_text, body, coords, log, utcnow
 
 bp = Blueprint("public", __name__, url_prefix="/api")
@@ -17,11 +18,12 @@ MAX_REQUESTS_PER_PHONE_PER_HOUR = 5
 HELPLINES = json.loads(os.getenv("HELPLINES_JSON", '[{"name": "Emergency", "number": "112"}]'))
 
 
-def _public_incident(inc, detail=False):
+def _public_incident(inc, detail=False, alloc_status=None):
     t = inc.totals()
     data = {"id": inc.id, "title": inc.title, "disaster_type": inc.disaster_type,
             "area": inc.area, "urgency": inc.urgency, "people_affected": t["people_affected"],
-            "status": public_status(inc), "updated_at": inc.updated_at.isoformat() + "Z"}
+            "status": public_status(inc, alloc_status=alloc_status),
+            "updated_at": inc.updated_at.isoformat() + "Z"}
     if detail:  # area-level only: no names, phones or exact request locations
         centres = []
         for c in ResourceCentre.query.all():
@@ -35,9 +37,12 @@ def _public_incident(inc, detail=False):
 
 @bp.get("/public/incidents")
 def public_incidents():
-    rows = Incident.query.filter_by(status="active", is_public=True).all()
+    rows = (Incident.query
+            .options(selectinload(Incident.requests))
+            .filter_by(status="active", is_public=True).all())
+    statuses = incident_allocation_statuses(rows)
     rows.sort(key=lambda i: (-URGENCY_RANK.get(i.urgency, 0), -i.updated_at.timestamp()))
-    return jsonify([_public_incident(i) for i in rows])
+    return jsonify([_public_incident(i, alloc_status=statuses.get(i.id)) for i in rows])
 
 
 @bp.get("/public/incidents/<int:incident_id>")

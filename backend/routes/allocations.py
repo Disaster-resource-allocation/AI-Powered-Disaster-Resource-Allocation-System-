@@ -3,12 +3,13 @@ from collections import defaultdict
 from types import SimpleNamespace
 
 from flask import Blueprint, jsonify, request
+from sqlalchemy.orm import joinedload, selectinload
 
 from allocation import allocate, haversine_km, score_pair
 from extensions import db
 from models import (ALLOCATOR_URGENCY, AllocationRecord, Assignment, Incident, InventoryItem,
                     ResourceCentre, Responder, ResponderNotification, Shortage)
-from services import suggest_responders
+from services import distance, incident_allocation_statuses, responder_active_assignments, suggest_responders
 from utils import ApiError, as_int, body, current_user_id, get_or_404, log, role_required, utcnow
 
 bp = Blueprint("allocations", __name__, url_prefix="/api/allocations")
@@ -51,8 +52,7 @@ def _rebuild_shortages(inc):
                                     allocated=got, shortfall=need - got))
 
 
-def _detail(inc):
-    recs = AllocationRecord.query.filter_by(incident_id=inc.id).order_by(AllocationRecord.id).all()
+def _format_detail(inc, recs, shortages, assigns, centres, available_responders, alloc_status):
     approved = _sum_by_type([r for r in recs if r.status in ("approved", "returned")])
     proposed = _sum_by_type([r for r in recs if r.status == "proposed"])
     needs = inc.needs_dict()
@@ -61,43 +61,125 @@ def _detail(inc):
              "shortage": max(q - approved.get(t, 0) - proposed.get(t, 0), 0)} for t, q in needs.items()]
 
     stock = []  # read-only panel: what nearby centres hold of the needed types
-    for c in ResourceCentre.query.all():
-        items = [{"item_id": i.id, "name": i.name, "resource_type": i.resource_type,
-                  "available": i.available_quantity, "unit": i.unit}
-                 for i in c.items if i.resource_type in needs]
-        if items and inc.lat is not None:
-            stock.append({"centre_id": c.id, "centre_name": c.name, "items": items,
-                          "distance_km": round(haversine_km(inc.lat, inc.lng, c.lat, c.lng), 1)})
-    stock.sort(key=lambda s: s["distance_km"])
+    if inc.lat is not None and inc.lng is not None and needs:
+        for c in centres:
+            items = [{"item_id": i.id, "name": i.name, "resource_type": i.resource_type,
+                      "available": i.available_quantity, "unit": i.unit}
+                     for i in c.items if i.resource_type in needs]
+            if items:
+                stock.append({"centre_id": c.id, "centre_name": c.name, "items": items,
+                              "distance_km": round(haversine_km(inc.lat, inc.lng, c.lat, c.lng), 1)})
+        stock.sort(key=lambda s: s["distance_km"])
 
-    responders = suggest_responders(inc.lat, inc.lng) if inc.lat is not None else []
-    return {"incident": inc.summary_dict(), "allocation_status": inc.allocation_status(),
+    responders = []
+    if inc.lat is not None and inc.lng is not None:
+        responders = [{**r_dict, "distance_km": distance(inc.lat, inc.lng, r_dict["lat"], r_dict["lng"])}
+                      for r_dict in available_responders]
+        responders.sort(key=lambda x: (x["distance_km"] is None, x["distance_km"] or 0))
+        responders = responders[:5]
+
+    return {"incident": inc.summary_dict(alloc_status=alloc_status),
+            "allocation_status": alloc_status,
             "needs": rows,
             "lines": [r.to_dict() for r in recs],
-            "shortages": [s.to_dict() for s in Shortage.query.filter_by(incident_id=inc.id,
-                                                                         resolved=False).all()],
+            "shortages": [s.to_dict() for s in shortages],
             "stock": stock,
             "suggested_responders": responders,
             "preselected_responder_ids": [r["id"] for r in responders[:2]],
-            "assignments": [a.to_dict() for a in Assignment.query.filter_by(incident_id=inc.id).all()]}
+            "assignments": [a.to_dict() for a in assigns]}
+
+
+def _detail(inc):
+    recs = (AllocationRecord.query
+            .options(joinedload(AllocationRecord.item).joinedload(InventoryItem.centre))
+            .filter_by(incident_id=inc.id).order_by(AllocationRecord.id).all())
+    shortages = Shortage.query.filter_by(incident_id=inc.id, resolved=False).all()
+    assigns = (Assignment.query
+               .options(joinedload(Assignment.incident), joinedload(Assignment.responder))
+               .filter_by(incident_id=inc.id).all())
+    centres = ResourceCentre.query.options(selectinload(ResourceCentre.items)).all()
+    responders = suggest_responders(inc.lat, inc.lng) if inc.lat is not None else []
+    alloc_status = inc.allocation_status(recs=recs, assigns=assigns)
+    avail_dicts = [dict(r) for r in responders]
+    out = _format_detail(inc, recs, shortages, assigns, centres, avail_dicts, alloc_status)
+    out["suggested_responders"] = responders
+    out["preselected_responder_ids"] = [r["id"] for r in responders[:2]]
+    return out
 
 
 @bp.get("")
 @role_required("coordinator")
 def list_allocations():
-    wanted = STATUS_FILTERS.get(request.args.get("status", ""))
-    q = Incident.query if wanted == "Completed" else Incident.query.filter_by(status="active")
-    rows = []
-    for inc in q.all():
-        state = inc.allocation_status()
-        if wanted and state != wanted:
-            continue
-        rows.append({**inc.summary_dict(),
-                     "shortage_count": Shortage.query.filter_by(incident_id=inc.id, resolved=False).count(),
-                     "items_allocated": AllocationRecord.query.filter(
-                         AllocationRecord.incident_id == inc.id,
-                         AllocationRecord.status != "proposed").count()})
+    raw_status = request.args.get("status", "")
+    wanted = STATUS_FILTERS.get(raw_status)
+    q = Incident.query.options(selectinload(Incident.requests), selectinload(Incident.alerts))
+    if raw_status != "all" and wanted != "Completed":
+        q = q.filter_by(status="active")
+    incidents = q.all()
+    statuses = incident_allocation_statuses(incidents)
+    filtered = [inc for inc in incidents if not wanted or statuses.get(inc.id) == wanted]
     order = {"Not allocated": 0, "Awaiting approval": 1}
+
+    if request.args.get("include") == "detail":
+        inc_ids = [inc.id for inc in filtered]
+        recs_by_inc = defaultdict(list)
+        shortages_by_inc = defaultdict(list)
+        assigns_by_inc = defaultdict(list)
+        if inc_ids:
+            for rec in (AllocationRecord.query
+                        .options(joinedload(AllocationRecord.item).joinedload(InventoryItem.centre))
+                        .filter(AllocationRecord.incident_id.in_(inc_ids))
+                        .order_by(AllocationRecord.id).all()):
+                recs_by_inc[rec.incident_id].append(rec)
+            for s in Shortage.query.filter(Shortage.incident_id.in_(inc_ids),
+                                           Shortage.resolved.is_(False)).all():
+                shortages_by_inc[s.incident_id].append(s)
+            for a in (Assignment.query
+                      .options(joinedload(Assignment.incident), joinedload(Assignment.responder))
+                      .filter(Assignment.incident_id.in_(inc_ids)).all()):
+                assigns_by_inc[a.incident_id].append(a)
+        centres = ResourceCentre.query.options(selectinload(ResourceCentre.items)).all()
+        avail_pool = (Responder.query.options(joinedload(Responder.user))
+                      .filter_by(is_active=True, available=True).all())
+        busy = responder_active_assignments([r.id for r in avail_pool])
+        avail_dicts = [r.to_dict(current=None) for r in avail_pool if r.id not in busy]
+
+        rows = [
+            _format_detail(
+                inc,
+                recs_by_inc[inc.id],
+                shortages_by_inc[inc.id],
+                assigns_by_inc[inc.id],
+                centres,
+                avail_dicts,
+                statuses.get(inc.id, "Not allocated"),
+            )
+            for inc in filtered
+        ]
+        rows.sort(key=lambda r: (order.get(r["allocation_status"], 2), r["incident"]["created_at"]))
+        return jsonify(rows)
+
+    inc_ids = [inc.id for inc in filtered]
+    shortage_counts = {}
+    alloc_counts = {}
+    if inc_ids:
+        shortage_counts = dict(
+            db.session.query(Shortage.incident_id, db.func.count(Shortage.id))
+            .filter(Shortage.incident_id.in_(inc_ids), Shortage.resolved.is_(False))
+            .group_by(Shortage.incident_id).all()
+        )
+        alloc_counts = dict(
+            db.session.query(AllocationRecord.incident_id, db.func.count(AllocationRecord.id))
+            .filter(AllocationRecord.incident_id.in_(inc_ids), AllocationRecord.status != "proposed")
+            .group_by(AllocationRecord.incident_id).all()
+        )
+
+    rows = [
+        {**inc.summary_dict(alloc_status=statuses.get(inc.id)),
+         "shortage_count": shortage_counts.get(inc.id, 0),
+         "items_allocated": alloc_counts.get(inc.id, 0)}
+        for inc in filtered
+    ]
     rows.sort(key=lambda r: (order.get(r["allocation_status"], 2), r["created_at"]))
     return jsonify(rows)
 
@@ -121,7 +203,8 @@ def recommend(incident_id):
     # allocation.py works on objects with .category/.lat/.lon, so adapt inventory items
     items = [SimpleNamespace(id=i.id, category=i.resource_type, available_quantity=i.available_quantity,
                              lat=i.centre.lat, lon=i.centre.lng)
-             for i in InventoryItem.query.all() if i.centre and i.available_quantity > 0]
+             for i in InventoryItem.query.options(joinedload(InventoryItem.centre)).all()
+             if i.centre and i.available_quantity > 0]
     plan, _ = allocate([{"id": inc.id, "urgency": ALLOCATOR_URGENCY.get(inc.urgency, 3),
                          "lat": inc.lat, "lon": inc.lng, "needs": outstanding}], items)
     for p in plan:

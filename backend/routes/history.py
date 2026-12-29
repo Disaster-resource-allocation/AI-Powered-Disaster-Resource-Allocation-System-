@@ -5,6 +5,7 @@ import re
 from datetime import datetime, timedelta
 
 from flask import Blueprint, Response, jsonify, request
+from sqlalchemy.orm import joinedload
 
 from extensions import db
 from models import EmergencyRequest, StatusLog, User
@@ -14,7 +15,7 @@ bp = Blueprint("history", __name__, url_prefix="/api/history")
 
 
 def _query():
-    q = StatusLog.query
+    q = StatusLog.query.options(joinedload(StatusLog.actor))
     a = request.args
     try:
         if a.get("from"):

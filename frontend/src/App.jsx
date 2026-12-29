@@ -1,5 +1,6 @@
 
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   AlertCircle,
   AlertTriangle,
@@ -33,9 +34,15 @@ import {
   X,
 } from 'lucide-react'
 import {
+  DEFAULT_ASSISTANCE,
+  DEFAULT_DISASTER_TYPES,
   fetchFormOptions,
   submitEmergencyRequest,
 } from './services/disasterApi.js'
+import {
+  getPeopleCountErrors,
+  PEOPLE_COUNT_FIELDS,
+} from './services/requestValidation.js'
 import './App.css'
 
 const HELP_ICONS = {
@@ -64,59 +71,6 @@ const INITIAL_FORM_STATE = {
   medicalResponseRequired: '',
   trappedPeople: '0',
   helpNeeded: [],
-}
-
-const PEOPLE_COUNT_FIELDS = [
-  { key: 'peopleAffected', label: 'number of people affected' },
-  { key: 'injuredPeople', label: 'number of injured people' },
-  { key: 'trappedPeople', label: 'number of trapped people' },
-]
-
-function parseWholeNumber(raw) {
-  if (raw === '' || raw === null || raw === undefined) return null
-  const normalized = String(raw).trim()
-  if (!/^\d+$/.test(normalized)) return NaN
-  const parsed = Number(normalized)
-  if (!Number.isSafeInteger(parsed) || parsed < 0) return NaN
-  return parsed
-}
-
-function getPeopleCountErrors(values, { requireAll = false, badInputField = null } = {}) {
-  const countErrors = {}
-  const parsedValues = {}
-
-  for (const { key, label } of PEOPLE_COUNT_FIELDS) {
-    if (badInputField === key) {
-      countErrors[key] = 'Please enter a valid non-negative whole number (0 or greater).'
-      continue
-    }
-
-    const parsed = parseWholeNumber(values[key])
-    parsedValues[key] = parsed
-
-    if (parsed === null) {
-      if (requireAll) {
-        countErrors[key] = `Please enter the ${label}.`
-      }
-    } else if (Number.isNaN(parsed)) {
-      countErrors[key] = 'Please enter a valid non-negative whole number (0 or greater).'
-    }
-  }
-
-  const affected = parsedValues.peopleAffected
-  if (typeof affected === 'number' && !Number.isNaN(affected)) {
-    const injured = parsedValues.injuredPeople
-    if (typeof injured === 'number' && !Number.isNaN(injured) && injured > affected) {
-      countErrors.injuredPeople = `Number of injured people cannot exceed the number of people affected (${affected}).`
-    }
-
-    const trapped = parsedValues.trappedPeople
-    if (typeof trapped === 'number' && !Number.isNaN(trapped) && trapped > affected) {
-      countErrors.trappedPeople = `Number of trapped people cannot exceed the number of people affected (${affected}).`
-    }
-  }
-
-  return countErrors
 }
 
 function validateForm(values) {
@@ -268,8 +222,11 @@ function formatSubmissionTimestamp(date) {
 
 export default function App() {
   const [formData, setFormData] = useState(INITIAL_FORM_STATE)
-  const [isFormOpen, setIsFormOpen] = useState(false)
-  const [formOptions, setFormOptions] = useState({ disaster_types: [], assistance: [] })
+  const [isFormOpen, setIsFormOpen] = useState(true)
+  const [formOptions, setFormOptions] = useState({
+    disaster_types: DEFAULT_DISASTER_TYPES,
+    assistance: DEFAULT_ASSISTANCE,
+  })
   const [formOptionsError, setFormOptionsError] = useState('')
   const [selectedCoordinates, setSelectedCoordinates] = useState(null)
   const [errors, setErrors] = useState({})
@@ -294,6 +251,22 @@ export default function App() {
   const locationContainerRef = useRef(null)
   const suppressLocationFetchRef = useRef(false)
 
+  async function loadFormOptions() {
+    try {
+      const options = await fetchFormOptions()
+      setFormOptions(options)
+      setFormOptionsError('')
+    } catch (error) {
+      setFormOptions({
+        disaster_types: DEFAULT_DISASTER_TYPES,
+        assistance: DEFAULT_ASSISTANCE,
+      })
+      setFormOptionsError(
+        error.message || 'Unable to load request options. Default options are available.'
+      )
+    }
+  }
+
   useEffect(() => {
     let active = true
     fetchFormOptions()
@@ -304,7 +277,15 @@ export default function App() {
         }
       })
       .catch((error) => {
-        if (active) setFormOptionsError(error.message || 'Unable to load request options.')
+        if (active) {
+          setFormOptions({
+            disaster_types: DEFAULT_DISASTER_TYPES,
+            assistance: DEFAULT_ASSISTANCE,
+          })
+          setFormOptionsError(
+            error.message || 'Unable to load request options. Default options are available.'
+          )
+        }
       })
     return () => {
       active = false
@@ -713,11 +694,16 @@ export default function App() {
                         </div>
                       </div>
                     </div>
-                    {savedLocally && (
-                      <div className="confirmation-meta">
-                        <span className="meta-badge">Saved locally</span>
-                      </div>
-                    )}
+                    <div className="confirmation-meta">
+                      {savedLocally && <span className="meta-badge">Saved locally</span>}
+                      <Link
+                        to={`/track?id=${encodeURIComponent(submittedReport.id)}`}
+                        className="meta-badge"
+                        style={{ textDecoration: 'none', fontWeight: 700 }}
+                      >
+                        Track Request Status →
+                      </Link>
+                    </div>
                   </div>
 
                   <div className="confirmation-grid">
@@ -915,6 +901,9 @@ export default function App() {
                 <div className="error-text" role="alert">
                   <AlertCircle size={14} aria-hidden="true" />
                   {formOptionsError}
+                  <button type="button" className="auth-link-btn" onClick={loadFormOptions}>
+                    Retry loading options
+                  </button>
                 </div>
               )}
 
@@ -1202,7 +1191,7 @@ export default function App() {
                       id="people-affected"
                       name="peopleAffected"
                       type="number"
-                      min={0}
+                      min={1}
                       step={1}
                       inputMode="numeric"
                       value={formData.peopleAffected}

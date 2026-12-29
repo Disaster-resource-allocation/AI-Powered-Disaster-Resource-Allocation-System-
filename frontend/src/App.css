@@ -97,7 +97,7 @@
   background: linear-gradient(90deg, #991b1b 0%, #dc2626 50%, #ef4444 100%);
 }
 
-.card-header {
+.report-card .card-header {
   padding: 32px 36px 26px;
   border-bottom: 1px solid var(--border-default);
   background: linear-gradient(180deg, rgba(254, 242, 242, 0.45) 0%, rgba(255, 255, 255, 0) 100%);
@@ -620,10 +620,10 @@
   align-items: center;
 }
 
-.form-control {
+.report-card .form-control {
   width: 100%;
   height: 46px;
-  padding: 10px 14px 10px 42px;
+  padding: 10px 14px;
   border-radius: 12px;
   border: 1.5px solid var(--border-strong);
   background: var(--bg-input);
@@ -637,41 +637,45 @@
   outline: none;
 }
 
-.form-control--select {
+.report-card .input-wrapper .form-control {
+  padding-left: 42px;
+}
+
+.report-card .form-control--select {
   appearance: none;
   padding-right: 40px;
   cursor: pointer;
 }
 
-.form-control--placeholder {
+.report-card .form-control--placeholder {
   color: var(--slate-400);
 }
 
-.form-control::placeholder {
+.report-card .form-control::placeholder {
   color: var(--slate-400);
   font-weight: 400;
 }
 
-.form-control:hover {
+.report-card .form-control:hover {
   border-color: #94a3b8;
 }
 
-.form-control:focus {
+.report-card .form-control:focus {
   border-color: var(--navy-900);
   box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.1);
 }
 
-.form-control--error {
+.report-card .form-control--error {
   border-color: var(--red-600);
   background: #fffafa;
 }
 
-.form-control--error:focus {
+.report-card .form-control--error:focus {
   border-color: var(--red-600);
   box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14);
 }
 
-.form-control--with-loader {
+.report-card .form-control--with-loader {
   padding-right: 40px;
 }
 
@@ -1066,7 +1070,7 @@
   border-top: 1px solid var(--border-default);
 }
 
-.btn {
+.report-card .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1085,34 +1089,34 @@
   border: 1.5px solid transparent;
 }
 
-.btn:active {
+.report-card .btn:active {
   transform: translateY(1px);
 }
 
-.btn:focus-visible {
+.report-card .btn:focus-visible {
   outline: none;
   box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.18);
 }
 
-.btn-secondary {
+.report-card .btn-secondary {
   background: #ffffff;
   border-color: var(--border-strong);
   color: var(--navy-800);
 }
 
-.btn-secondary:hover {
+.report-card .btn-secondary:hover {
   background: var(--bg-subtle);
   border-color: #94a3b8;
 }
 
-.btn-emergency {
+.report-card .btn-emergency {
   background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%);
   color: #ffffff;
   box-shadow: var(--shadow-btn-red);
   padding: 0 28px;
 }
 
-.btn-emergency:hover {
+.report-card .btn-emergency:hover {
   background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%);
   box-shadow:
     0 6px 18px rgba(220, 38, 38, 0.34),
@@ -1120,7 +1124,7 @@
   transform: translateY(-1px);
 }
 
-.btn-emergency:focus-visible {
+.report-card .btn-emergency:focus-visible {
   box-shadow:
     0 0 0 3px rgba(220, 38, 38, 0.3),
     var(--shadow-btn-red);
@@ -1128,7 +1132,7 @@
 
 /* Responsive Breakpoints */
 @media (max-width: 720px) {
-  .card-header {
+  .report-card .card-header {
     padding: 26px 24px 22px;
   }
 
@@ -1160,7 +1164,7 @@
     padding: 18px 12px 36px;
   }
 
-  .card-header {
+  .report-card .card-header {
     padding: 22px 18px 18px;
   }
 
@@ -1196,7 +1200,7 @@
     align-items: stretch;
   }
 
-  .btn {
+  .report-card .btn {
     width: 100%;
   }
 }

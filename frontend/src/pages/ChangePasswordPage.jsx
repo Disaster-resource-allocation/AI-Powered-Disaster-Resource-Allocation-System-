@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { AlertCircle, ArrowLeft, Lock } from 'lucide-react'
-import { changePassword, clearAuthSession, getAuthSession } from '../services/authService.js'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { AlertCircle, ArrowLeft, Eye, EyeOff, Lock } from 'lucide-react'
+import { changePassword, getAuthSession } from '../services/authService.js'
 
 export default function ChangePasswordPage() {
   const navigate = useNavigate()
@@ -9,12 +9,14 @@ export default function ChangePasswordPage() {
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
+  const [showCurrent, setShowCurrent] = useState(false)
+  const [showNew, setShowNew] = useState(false)
+  const [showConfirm, setShowConfirm] = useState(false)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
   if (!session?.token) {
-    navigate('/login', { replace: true })
-    return null
+    return <Navigate to="/login" replace />
   }
 
   const handleSubmit = async (event) => {
@@ -36,7 +38,6 @@ export default function ChangePasswordPage() {
         replace: true,
       })
     } catch (err) {
-      if (err.status === 401) clearAuthSession()
       setError(err.message || 'Unable to change password.')
     } finally {
       setSubmitting(false)
@@ -68,48 +69,87 @@ export default function ChangePasswordPage() {
           </p>
           {error && (
             <div className="auth-error-banner" role="alert">
-              <AlertCircle size={18} />
+              <AlertCircle size={18} style={{ flexShrink: 0, marginTop: 1 }} />
               <span>{error}</span>
             </div>
           )}
           <form className="auth-form" onSubmit={handleSubmit}>
             <div className="auth-field">
               <label className="auth-label" htmlFor="current-password">Current password</label>
-              <input
-                id="current-password"
-                className="auth-input"
-                type="password"
-                autoComplete="current-password"
-                value={currentPassword}
-                onChange={(event) => setCurrentPassword(event.target.value)}
-                required
-              />
+              <div className="auth-input-wrap">
+                <span className="auth-input-icon" aria-hidden="true">
+                  <Lock size={17} />
+                </span>
+                <input
+                  id="current-password"
+                  className="auth-input"
+                  type={showCurrent ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  value={currentPassword}
+                  onChange={(event) => setCurrentPassword(event.target.value)}
+                  required
+                />
+                <button
+                  type="button"
+                  className="auth-toggle-pw"
+                  onClick={() => setShowCurrent((prev) => !prev)}
+                  aria-label={showCurrent ? 'Hide current password' : 'Show current password'}
+                >
+                  {showCurrent ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              </div>
             </div>
             <div className="auth-field">
               <label className="auth-label" htmlFor="new-password">New password</label>
-              <input
-                id="new-password"
-                className="auth-input"
-                type="password"
-                autoComplete="new-password"
-                minLength={8}
-                value={newPassword}
-                onChange={(event) => setNewPassword(event.target.value)}
-                required
-              />
+              <div className="auth-input-wrap">
+                <span className="auth-input-icon" aria-hidden="true">
+                  <Lock size={17} />
+                </span>
+                <input
+                  id="new-password"
+                  className="auth-input"
+                  type={showNew ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  minLength={8}
+                  value={newPassword}
+                  onChange={(event) => setNewPassword(event.target.value)}
+                  required
+                />
+                <button
+                  type="button"
+                  className="auth-toggle-pw"
+                  onClick={() => setShowNew((prev) => !prev)}
+                  aria-label={showNew ? 'Hide new password' : 'Show new password'}
+                >
+                  {showNew ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              </div>
             </div>
             <div className="auth-field">
               <label className="auth-label" htmlFor="confirm-password">Confirm new password</label>
-              <input
-                id="confirm-password"
-                className="auth-input"
-                type="password"
-                autoComplete="new-password"
-                minLength={8}
-                value={confirmPassword}
-                onChange={(event) => setConfirmPassword(event.target.value)}
-                required
-              />
+              <div className="auth-input-wrap">
+                <span className="auth-input-icon" aria-hidden="true">
+                  <Lock size={17} />
+                </span>
+                <input
+                  id="confirm-password"
+                  className="auth-input"
+                  type={showConfirm ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  minLength={8}
+                  value={confirmPassword}
+                  onChange={(event) => setConfirmPassword(event.target.value)}
+                  required
+                />
+                <button
+                  type="button"
+                  className="auth-toggle-pw"
+                  onClick={() => setShowConfirm((prev) => !prev)}
+                  aria-label={showConfirm ? 'Hide confirm password' : 'Show confirm password'}
+                >
+                  {showConfirm ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              </div>
             </div>
             <button type="submit" className="auth-submit-btn auth-submit-btn--coordinator" disabled={submitting}>
               {submitting ? 'Updating password...' : 'Update password'}

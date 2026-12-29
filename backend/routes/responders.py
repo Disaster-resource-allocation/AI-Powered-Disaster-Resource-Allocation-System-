@@ -3,10 +3,12 @@ import secrets
 import string
 
 from flask import Blueprint, jsonify, request
+from sqlalchemy.orm import joinedload
 from werkzeug.security import generate_password_hash
 
 from extensions import db
 from models import RESPONDER_TYPES, Assignment, Responder, User
+from services import responder_active_assignments
 from utils import ApiError, as_bool, as_text, body, coords, get_or_404, log, role_required
 
 bp = Blueprint("responders", __name__, url_prefix="/api/responders")
@@ -29,7 +31,9 @@ def _type(value):
 @bp.get("")
 @role_required("coordinator")
 def list_responders():
-    rows = [r.to_dict() for r in Responder.query.order_by(Responder.name).all()]
+    responders = Responder.query.options(joinedload(Responder.user)).order_by(Responder.name).all()
+    active_map = responder_active_assignments([r.id for r in responders])
+    rows = [r.to_dict(current=active_map.get(r.id)) for r in responders]
     wanted = STATUS_FILTERS.get(request.args.get("status", ""))
     if wanted:
         rows = [r for r in rows if r["status"] == wanted]
@@ -45,7 +49,10 @@ def list_responders():
 @role_required("coordinator")
 def get_responder(responder_id):
     r = get_or_404(Responder, responder_id, "Responder")
-    history = Assignment.query.filter_by(responder_id=r.id).order_by(Assignment.created_at.desc()).all()
+    history = (Assignment.query
+               .options(joinedload(Assignment.incident), joinedload(Assignment.responder))
+               .filter_by(responder_id=r.id)
+               .order_by(Assignment.created_at.desc()).all())
     return jsonify({**r.to_dict(), "assignments": [a.to_dict() for a in history]})
 
 

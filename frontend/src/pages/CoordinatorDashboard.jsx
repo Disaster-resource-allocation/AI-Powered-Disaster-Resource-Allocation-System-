@@ -32,7 +32,7 @@ import InteractiveMap from '../components/InteractiveMap.jsx'
 import NearestResponderPanel from '../components/NearestResponderPanel.jsx'
 import { StatusBadge, UrgencyBadge } from '../components/StatusBadges.jsx'
 import { clearAuthSession } from '../services/authService.js'
-import { disasterApi } from '../services/disasterApi.js'
+import { DEFAULT_DISASTER_TYPES, disasterApi } from '../services/disasterApi.js'
 import { IS_BACKEND_ENABLED } from '../services/apiClient.js'
 import { loadOpsState } from '../services/disasterStore.js'
 
@@ -66,7 +66,23 @@ function formatTimeOnly(iso) {
 
 export default function CoordinatorDashboard({ session }) {
   const navigate = useNavigate()
-  const [opsState, setOpsState] = useState(() => loadOpsState())
+  const [opsState, setOpsState] = useState(() =>
+    IS_BACKEND_ENABLED
+      ? {
+          requests: [],
+          responders: [],
+          alerts: [],
+          incidents: [],
+          centres: [],
+          resourceAllocations: [],
+          dispatchAssignments: [],
+          logs: [],
+          notifications: [],
+          dashboard: { map: {} },
+          backendConnected: false,
+        }
+      : loadOpsState()
+  )
   const [activeTab, setActiveTab] = useState('overview')
   const [toast, setToast] = useState(null)
 
@@ -88,6 +104,7 @@ export default function CoordinatorDashboard({ session }) {
   const [incidentTab, setIncidentTab] = useState('active')
   const [selectedIncidentId, setSelectedIncidentId] = useState(null)
   const [needsDraft, setNeedsDraft] = useState(null)
+  const [incidentDraft, setIncidentDraft] = useState(null)
 
   // Allocations sub-mode: 'resources' | 'nearest'
   const [allocViewMode, setAllocViewMode] = useState(IS_BACKEND_ENABLED ? 'resources' : 'nearest')
@@ -102,7 +119,13 @@ export default function CoordinatorDashboard({ session }) {
   const [selectedCentreId, setSelectedCentreId] = useState(1)
   const [categoryFilter, setCategoryFilter] = useState('all')
   const [centreModalOpen, setCentreModalOpen] = useState(false)
-  const [newCentre, setNewCentre] = useState({ name: '', locationLabel: '', distanceLabel: '10 km' })
+  const [newCentre, setNewCentre] = useState({
+    name: '',
+    locationLabel: '',
+    lat: '',
+    lng: '',
+    distanceLabel: '10 km',
+  })
   const [itemModalOpen, setItemModalOpen] = useState(false)
   const [newItem, setNewItem] = useState({
     name: '',
@@ -126,6 +149,17 @@ export default function CoordinatorDashboard({ session }) {
     base: 'Udupi',
   })
   const [editResponderTarget, setEditResponderTarget] = useState(null)
+
+  // Alert action modal
+  const [alertAction, setAlertAction] = useState(null)
+  const [alertActionDraft, setAlertActionDraft] = useState({
+    incidentId: '',
+    disasterType: DEFAULT_DISASTER_TYPES[0],
+    area: '',
+    lat: '',
+    lng: '',
+    reason: '',
+  })
 
   // History tab filters
   const [historyActionFilter, setHistoryActionFilter] = useState('all')
@@ -197,6 +231,11 @@ export default function CoordinatorDashboard({ session }) {
       (acc, c) => acc + c.items.filter((it) => it.available <= (it.lowThreshold ?? 10)).length,
       0
     )
+    const completedIncidentIds = new Set(
+      incidents
+        .filter((i) => i.status === 'resolved' || i.allocationStatus === 'Completed')
+        .map((i) => i.id)
+    )
     return {
       totalRequests: requests.length,
       pendingRequests: opsState.dashboard?.pending_requests ??
@@ -204,7 +243,14 @@ export default function CoordinatorDashboard({ session }) {
       approvedRequests: requests.filter((r) => r.status === 'approved').length,
       approvedReady: requests.filter((r) => r.status === 'approved').length,
       rejectedRequests: requests.filter((r) => r.status === 'rejected').length,
-      completedRequests: requests.filter((r) => r.status === 'completed').length,
+      completedRequests: new Set([
+        ...requests
+          .filter((r) => r.status === 'completed' || (r.incidentId && completedIncidentIds.has(r.incidentId)))
+          .map((r) => r.id),
+        ...dispatchAssignments
+          .filter((assignment) => assignment.missionStatus === 'Completed')
+          .map((assignment) => assignment.requestId),
+      ]).size,
       pendingAlerts: alerts.filter((a) => a.status === 'pending').length,
       activeIncidents: opsState.dashboard?.active_incidents ??
         incidents.filter((i) => i.status === 'open').length,
@@ -212,7 +258,7 @@ export default function CoordinatorDashboard({ session }) {
         incidents.filter((i) => i.status === 'open' && i.urgency === 'Critical').length,
       lowStockCount: opsState.dashboard?.low_stock_items ?? lowStockCount,
     }
-  }, [alerts, centres, incidents, opsState, requests])
+  }, [alerts, centres, dispatchAssignments, incidents, opsState, requests])
 
   const sortedRequests = useMemo(() => {
     return [...requests].sort((a, b) => {
@@ -238,6 +284,7 @@ export default function CoordinatorDashboard({ session }) {
     })
   }, [requestTab, searchQuery, sortedRequests, urgencyFilter])
 
+  const [syncedRequestId, setSyncedRequestId] = useState(null)
   const selectedRequest = useMemo(
     () =>
       filteredRequests.find((r) => r.id === selectedRequestId) ||
@@ -249,6 +296,13 @@ export default function CoordinatorDashboard({ session }) {
   const suggestedIncidents = suggestionState.requestId === selectedRequestIdForSuggestions
     ? suggestionState.incidents
     : []
+
+  if (selectedRequest && selectedRequest.id !== syncedRequestId) {
+    setSyncedRequestId(selectedRequest.id)
+    setUrgencyOverride(selectedRequest.urgency || 'Medium')
+    setRejectReason(selectedRequest.rejectionReason || '')
+    setOverrideOpen(false)
+  }
 
   useEffect(() => {
     if (IS_BACKEND_ENABLED && !opsState.backendConnected) return
@@ -298,7 +352,11 @@ export default function CoordinatorDashboard({ session }) {
     [activeAllocationId, resourceAllocations]
   )
   const hasProposedAllocation = Boolean(
-    currentAllocation?.lines.some((line) => line.status === 'proposed')
+    currentAllocation &&
+      (String(currentAllocation.status).toLowerCase() === 'proposed' ||
+        currentAllocation.lines.some(
+          (line) => String(line.status).toLowerCase() === 'proposed'
+        ))
   )
 
   const filteredResponders = useMemo(() => {
@@ -323,21 +381,26 @@ export default function CoordinatorDashboard({ session }) {
 
   const mapMarkers = useMemo(() => {
     const map = opsState.dashboard?.map
-    if (!map) return []
+    const mapIncidents = map?.incidents || incidents.filter((i) => i.status === 'open')
+    const mapCentres = map?.centres || centres
     return [
-      ...(map.incidents || []).map((incident) => ({
-        ...incident,
-        type: 'incident',
-        subtitle: incident.urgency || 'Active incident',
-      })),
-      ...(map.centres || []).map((centre) => ({
-        ...centre,
-        title: centre.name,
-        type: 'centre',
-        subtitle: 'Resource centre',
-      })),
+      ...mapIncidents
+        .filter((incident) => Number.isFinite(incident.lat) && Number.isFinite(incident.lng))
+        .map((incident) => ({
+          ...incident,
+          type: 'incident',
+          subtitle: incident.urgency || 'Active incident',
+        })),
+      ...mapCentres
+        .filter((centre) => Number.isFinite(centre.lat) && Number.isFinite(centre.lng))
+        .map((centre) => ({
+          ...centre,
+          title: centre.name,
+          type: 'centre',
+          subtitle: 'Resource centre',
+        })),
     ]
-  }, [opsState.dashboard])
+  }, [centres, incidents, opsState.dashboard])
 
   const mapRoutes = []
 
@@ -348,7 +411,16 @@ export default function CoordinatorDashboard({ session }) {
     setOverrideOpen(false)
     try {
       const next = await disasterApi.markRequestViewed(req.id)
-      setOpsState((prev) => ({ ...prev, ...next }))
+      if (next.request) {
+        setOpsState((prev) => ({
+          ...prev,
+          requests: prev.requests.map((request) =>
+            request.id === next.request.id ? next.request : request
+          ),
+        }))
+      } else {
+        setOpsState((prev) => ({ ...prev, ...next }))
+      }
     } catch (error) {
       showToast('error', error.message || 'Unable to load request details.')
     }
@@ -427,25 +499,59 @@ export default function CoordinatorDashboard({ session }) {
     }
   }
 
-  const handleAlertAction = async (alert, action) => {
+  const handleAlertAction = async (alert, action, values = {}) => {
     try {
       const next = await disasterApi.handleAlertAction({
         alertId: alert.id,
         action,
-        incidentId: alert.linkedIncidentId || incidents[0]?.id,
+        ...values,
         actorName: session.user.name,
       })
       setOpsState((prev) => ({ ...prev, ...next }))
       showToast('success', `Alert #${alert.id} updated (${action.replace('_', ' ')}).`)
+      return true
     } catch (err) {
       showToast('error', err.message)
+      return false
     }
   }
+
+  const openAlertAction = (alert, action) => {
+    setAlertAction({ alert, action })
+    setAlertActionDraft({
+      incidentId: '',
+      disasterType: alert.disasterType || DEFAULT_DISASTER_TYPES[0],
+      area: alert.area || alert.location || '',
+      lat: alert.lat ?? '',
+      lng: alert.lng ?? '',
+      reason: '',
+    })
+  }
+
+  const buildIncidentDraft = useCallback((inc) => ({
+    title: inc.title || '',
+    disasterType: inc.disasterType || '',
+    location: inc.location || '',
+    lat: inc.lat ?? '',
+    lng: inc.lng ?? '',
+    peopleAffected: inc.baseline?.people_affected ?? inc.peopleAffected ?? 0,
+    injuries: inc.baseline?.injured ?? inc.injuries ?? 0,
+    trapped: inc.baseline?.trapped ?? inc.trapped ?? 0,
+    immediateDanger: Boolean(inc.baseline?.immediate_danger ?? inc.immediateDanger),
+  }), [])
 
   const openIncidentDetail = (inc) => {
     setSelectedIncidentId(inc.id)
     setNeedsDraft({ ...inc.estimatedNeeds })
+    setIncidentDraft(buildIncidentDraft(inc))
   }
+
+  const syncSelectedIncidentDrafts = useCallback((nextState, incidentId) => {
+    const updated = nextState?.incidents?.find((i) => i.id === incidentId)
+    if (!updated) return
+    setNeedsDraft({ ...updated.estimatedNeeds })
+    setIncidentDraft(buildIncidentDraft(updated))
+  }, [buildIncidentDraft])
 
   const handleSaveIncidentNeeds = async () => {
     if (!selectedIncident || !needsDraft) return
@@ -456,6 +562,7 @@ export default function CoordinatorDashboard({ session }) {
         actorName: session.user.name,
       })
       setOpsState((prev) => ({ ...prev, ...next }))
+      syncSelectedIncidentDrafts(next, selectedIncident.id)
       showToast('success', 'Estimated needs saved.')
     } catch (error) {
       showToast('error', error.message || 'Unable to save estimated needs.')
@@ -463,19 +570,145 @@ export default function CoordinatorDashboard({ session }) {
   }
 
   const handleGetAllocationRecommendation = async (inc) => {
+    const existingAllocation = resourceAllocations.find(
+      (allocation) => Number(allocation.incidentId) === Number(inc.id)
+    )
+    if (
+      existingAllocation &&
+      (existingAllocation.lines.length > 0 || existingAllocation.status !== 'Not allocated')
+    ) {
+      setActiveAllocationId(existingAllocation.id)
+      setEditingAllocation(false)
+      setAllocLinesDraft([])
+      setAllocViewMode('resources')
+      setActiveTab('allocations')
+      return
+    }
     setGeneratingAllocationId(inc.id)
     try {
       const res = await disasterApi.generateAllocationForIncident(inc.id, session.user.name)
       setOpsState((prev) => ({ ...prev, ...res.state }))
       setActiveAllocationId(res.allocationId)
+      setEditingAllocation(false)
+      setAllocLinesDraft([])
       setAllocViewMode('resources')
       setActiveTab('allocations')
       showToast('success', 'Recommendation generated. Opening Allocations.')
     } catch (error) {
+      if (error.status === 409) {
+        try {
+          const refreshed = await disasterApi.fetchOperationalState()
+          const allocation = refreshed.resourceAllocations.find(
+            (item) => Number(item.incidentId) === Number(inc.id)
+          )
+          setOpsState(refreshed)
+          if (allocation) {
+            setActiveAllocationId(allocation.id)
+            setEditingAllocation(false)
+            setAllocLinesDraft([])
+            setAllocViewMode('resources')
+            setActiveTab('allocations')
+            return
+          }
+        } catch (refreshError) {
+          showToast('error', refreshError.message || 'Unable to load the existing allocation.')
+          return
+        }
+      }
       showToast('error', error.message || 'Unable to generate an allocation recommendation.')
     } finally {
       setGeneratingAllocationId(null)
     }
+  }
+
+  const handleIncidentAction = async (payload, successMessage) => {
+      try {
+        const next = await disasterApi.updateIncident({
+          incidentId: selectedIncident.id,
+          actorName: session.user.name,
+          ...payload,
+        })
+        setOpsState((prev) => ({ ...prev, ...next }))
+        syncSelectedIncidentDrafts(next, selectedIncident.id)
+        showToast('success', successMessage)
+      } catch (error) {
+        showToast('error', error.message || 'Unable to update incident.')
+      }
+    }
+
+  const handleResetResponderPassword = async (responder) => {
+      try {
+        const result = await disasterApi.resetResponderPassword(responder.id)
+        setOpsState((prev) => ({ ...prev, ...result.state }))
+        showToast(
+          'success',
+          `Temporary password for ${responder.name}: ${result.temporaryPassword}`
+        )
+      } catch (error) {
+        showToast('error', error.message || 'Unable to reset responder password.')
+      }
+    }
+
+  const handleMarkCoordinatorNotificationRead = async (notificationId) => {
+      try {
+        const next = await disasterApi.markNotificationRead(
+          notificationId,
+          'coordinator',
+          session.user.id
+        )
+        setOpsState((prev) => ({ ...prev, ...next }))
+      } catch (error) {
+        showToast('error', error.message || 'Unable to update notification.')
+      }
+    }
+
+  const submitAlertAction = async (event) => {
+      event.preventDefault()
+      if (!alertAction) return
+      if (alertAction.action === 'attach' && !alertActionDraft.incidentId) {
+        showToast('error', 'Select an active incident before attaching this alert.')
+        return
+      }
+      if (alertAction.action === 'create_incident') {
+        const lat = Number(alertActionDraft.lat)
+        const lng = Number(alertActionDraft.lng)
+        if (
+          !alertActionDraft.area.trim() ||
+          String(alertActionDraft.lat).trim() === '' ||
+          String(alertActionDraft.lng).trim() === '' ||
+          !Number.isFinite(lat) ||
+          lat < -90 ||
+          lat > 90 ||
+          !Number.isFinite(lng) ||
+          lng < -180 ||
+          lng > 180
+        ) {
+          showToast('error', 'Enter an incident area and valid latitude/longitude.')
+          return
+        }
+      }
+      if (alertAction.action === 'discard' && !alertActionDraft.reason.trim()) {
+        showToast('error', 'A discard reason is required.')
+        return
+      }
+      try {
+        const values =
+          alertAction.action === 'attach'
+            ? { incidentId: Number(alertActionDraft.incidentId) }
+            : alertAction.action === 'discard'
+              ? { reason: alertActionDraft.reason }
+              : {
+                  disasterType: alertActionDraft.disasterType,
+                  area: alertActionDraft.area,
+                  lat: alertActionDraft.lat,
+                  lng: alertActionDraft.lng,
+                }
+        if (await handleAlertAction(alertAction.alert, alertAction.action, values)) {
+          setAlertAction(null)
+        }
+      } catch (error) {
+        showToast('error', error.message || 'Unable to update alert.')
+      }
   }
 
   const handleAllocationAction = async (action) => {
@@ -715,6 +948,11 @@ export default function CoordinatorDashboard({ session }) {
                       </div>
                     </div>
                   ))}
+                  {incidents.filter((i) => i.status === 'open').length === 0 && (
+                    <div className="ops-card" role="status">
+                      No active incidents need attention right now.
+                    </div>
+                  )}
               </div>
             </section>
           </div>
@@ -737,6 +975,11 @@ export default function CoordinatorDashboard({ session }) {
                   </span>
                 </div>
               ))}
+              {logs.length === 0 && (
+                <div className="ops-card" role="status">
+                  No recent activity recorded yet.
+                </div>
+              )}
             </div>
           </section>
         </>
@@ -775,7 +1018,7 @@ export default function CoordinatorDashboard({ session }) {
                   try {
                     const result = await disasterApi.fetchAlertsNow()
                     setOpsState(result.state)
-                    showToast('success', `SACHET feed refreshed: ${result.result.saved || 0} new alerts saved.`)
+                    showToast('success', `SACHET feed refreshed: ${result.result?.saved || 0} new alerts saved.`)
                   } catch (error) {
                     showToast('error', error.message || 'Unable to refresh SACHET alerts.')
                   }
@@ -820,6 +1063,11 @@ export default function CoordinatorDashboard({ session }) {
                   </div>
                 </button>
               ))}
+              {filteredAlerts.length === 0 && (
+                <div className="ops-card" style={{ textAlign: 'center', color: 'var(--slate-500)' }}>
+                  No alerts in this filter.
+                </div>
+              )}
             </div>
 
             {selectedAlert && (
@@ -845,7 +1093,7 @@ export default function CoordinatorDashboard({ session }) {
                       type="button"
                       className="dash-btn dash-btn--primary"
                       disabled={selectedAlert.status !== 'pending'}
-                      onClick={() => handleAlertAction(selectedAlert, 'create_incident')}
+                      onClick={() => openAlertAction(selectedAlert, 'create_incident')}
                     >
                       Create incident
                     </button>
@@ -853,7 +1101,7 @@ export default function CoordinatorDashboard({ session }) {
                       type="button"
                       className="dash-btn"
                       disabled={selectedAlert.status !== 'pending'}
-                      onClick={() => handleAlertAction(selectedAlert, 'attach')}
+                      onClick={() => openAlertAction(selectedAlert, 'attach')}
                     >
                       Attach to incident
                     </button>
@@ -861,7 +1109,7 @@ export default function CoordinatorDashboard({ session }) {
                       type="button"
                       className="dash-btn dash-btn--danger"
                       disabled={selectedAlert.status !== 'pending'}
-                      onClick={() => handleAlertAction(selectedAlert, 'discard')}
+                      onClick={() => openAlertAction(selectedAlert, 'discard')}
                     >
                       Discard
                     </button>
@@ -1056,8 +1304,12 @@ export default function CoordinatorDashboard({ session }) {
                   {/* Suggested incidents */}
                   <div className="ops-card" style={{ background: '#f8fafc', padding: 12 }}>
                     <span className="ops-meta-label">Suggested incidents</span>
-                    {suggestedIncidents
-                      .map((inc) => (
+                    {suggestedIncidents.length === 0 ? (
+                      <p style={{ margin: '6px 0 0', fontSize: '0.82rem', color: 'var(--slate-500)' }}>
+                        No nearby active incidents of this type. Create a new incident below.
+                      </p>
+                    ) : (
+                      suggestedIncidents.map((inc) => (
                         <div
                           key={inc.id}
                           style={{
@@ -1073,12 +1325,14 @@ export default function CoordinatorDashboard({ session }) {
                           <button
                             type="button"
                             className="dash-btn"
+                            disabled={Boolean(selectedRequest.incidentId) || selectedRequest.status !== 'pending'}
                             onClick={() => handleGroupToIncident(selectedRequest, 'attach', inc.id)}
                           >
                             Attach
                           </button>
                         </div>
-                      ))}
+                      ))
+                    )}
                   </div>
 
                   <div>
@@ -1110,7 +1364,7 @@ export default function CoordinatorDashboard({ session }) {
                       onClick={() => handleRequestAction(selectedRequest, 'verify')}
                     >
                       <Check size={14} />
-                      Verify
+                      Save urgency
                     </button>
                     <button
                       type="button"
@@ -1119,15 +1373,7 @@ export default function CoordinatorDashboard({ session }) {
                       onClick={() => handleRequestAction(selectedRequest, 'approve')}
                     >
                       <CheckCircle2 size={14} />
-                      Approve
-                    </button>
-                    <button
-                      type="button"
-                      className="dash-btn dash-btn--primary"
-                      disabled={selectedRequest.status !== 'pending'}
-                      onClick={() => handleGroupToIncident(selectedRequest, 'create_incident')}
-                    >
-                      Create new incident
+                      Create incident &amp; approve
                     </button>
                     <button
                       type="button"
@@ -1143,7 +1389,7 @@ export default function CoordinatorDashboard({ session }) {
                       }}
                     >
                       <Navigation size={14} />
-                      Assign Nearest Responder
+                      Open allocation
                     </button>
                     <button
                       type="button"
@@ -1234,6 +1480,13 @@ export default function CoordinatorDashboard({ session }) {
                       </tr>
                     )
                   })}
+                  {filteredIncidents.length === 0 && (
+                    <tr>
+                      <td colSpan={5} style={{ textAlign: 'center', color: 'var(--slate-500)', padding: 24 }}>
+                        No incidents in this filter.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
@@ -1268,17 +1521,148 @@ export default function CoordinatorDashboard({ session }) {
               <input
                 type="checkbox"
                 checked={selectedIncident.showOnPublic !== false}
-                onChange={async (e) => {
-                  const next = await disasterApi.updateIncident({
-                    incidentId: selectedIncident.id,
-                    showOnPublic: e.target.checked,
-                  })
-                  setOpsState(next)
-                }}
+                onChange={(e) =>
+                  handleIncidentAction(
+                    { showOnPublic: e.target.checked },
+                    e.target.checked
+                      ? 'Incident shown on the public page.'
+                      : 'Incident hidden from the public page.'
+                  )
+                }
               />
               Show on public page
             </label>
           </div>
+
+          {incidentDraft && (
+            <form
+              className="dash-panel"
+              onSubmit={(event) => {
+                event.preventDefault()
+                handleIncidentAction(
+                  {
+                    ...incidentDraft,
+                    lat: Number(incidentDraft.lat),
+                    lng: Number(incidentDraft.lng),
+                    peopleAffected: Number(incidentDraft.peopleAffected),
+                    injuries: Number(incidentDraft.injuries),
+                    trapped: Number(incidentDraft.trapped),
+                  },
+                  'Incident details saved.'
+                )
+              }}
+            >
+              <div className="dash-panel-header">
+                <h3 className="dash-panel-title">Incident details &amp; location</h3>
+                <button type="submit" className="dash-btn dash-btn--primary">
+                  Save incident
+                </button>
+              </div>
+              <div className="dash-panel-body card-stack">
+                <input
+                  className="dash-input"
+                  aria-label="Incident title"
+                  placeholder="Incident title"
+                  value={incidentDraft.title}
+                  onChange={(event) =>
+                    setIncidentDraft((draft) => ({ ...draft, title: event.target.value }))
+                  }
+                  required
+                />
+                <div className="dash-two-col">
+                  <input
+                    className="dash-input"
+                    aria-label="Disaster type"
+                    placeholder="Disaster type"
+                    value={incidentDraft.disasterType}
+                    onChange={(event) =>
+                      setIncidentDraft((draft) => ({
+                        ...draft,
+                        disasterType: event.target.value,
+                      }))
+                    }
+                    required
+                  />
+                  <input
+                    className="dash-input"
+                    aria-label="Incident location"
+                    placeholder="Area / address"
+                    value={incidentDraft.location}
+                    onChange={(event) =>
+                      setIncidentDraft((draft) => ({ ...draft, location: event.target.value }))
+                    }
+                    required
+                  />
+                </div>
+                <div className="dash-two-col">
+                  <input
+                    type="number"
+                    step="any"
+                    min="-90"
+                    max="90"
+                    className="dash-input"
+                    aria-label="Latitude"
+                    placeholder="Latitude"
+                    value={incidentDraft.lat}
+                    onChange={(event) =>
+                      setIncidentDraft((draft) => ({ ...draft, lat: event.target.value }))
+                    }
+                    required
+                  />
+                  <input
+                    type="number"
+                    step="any"
+                    min="-180"
+                    max="180"
+                    className="dash-input"
+                    aria-label="Longitude"
+                    placeholder="Longitude"
+                    value={incidentDraft.lng}
+                    onChange={(event) =>
+                      setIncidentDraft((draft) => ({ ...draft, lng: event.target.value }))
+                    }
+                    required
+                  />
+                </div>
+                <div className="dash-two-col">
+                  {[
+                    ['peopleAffected', 'People affected'],
+                    ['injuries', 'Injured'],
+                    ['trapped', 'Trapped'],
+                  ].map(([field, label]) => (
+                    <label className="auth-label" key={field}>
+                      {label}
+                      <input
+                        type="number"
+                        min={0}
+                        className="dash-input"
+                        value={incidentDraft[field]}
+                        onChange={(event) =>
+                          setIncidentDraft((draft) => ({
+                            ...draft,
+                            [field]: event.target.value,
+                          }))
+                        }
+                      />
+                    </label>
+                  ))}
+                </div>
+                <label className="map-toggle-chip">
+                  <input
+                    type="checkbox"
+                    checked={incidentDraft.immediateDanger}
+                    onChange={(event) =>
+                      setIncidentDraft((draft) => ({
+                        ...draft,
+                        immediateDanger: event.target.checked,
+                      }))
+                    }
+                  />
+                  Immediate danger
+                </label>
+              </div>
+            </form>
+          )}
 
           <div className="kpi-grid">
             <div className="kpi-card">
@@ -1324,6 +1708,10 @@ export default function CoordinatorDashboard({ session }) {
                     { key: 'drinkingWaterL', label: 'Drinking water (L)' },
                     { key: 'medicalKits', label: 'Medical kits' },
                     { key: 'rescueTeams', label: 'Rescue team' },
+                    { key: 'medicines', label: 'Medicines' },
+                    { key: 'shelter', label: 'Shelter' },
+                    { key: 'blankets', label: 'Blankets' },
+                    { key: 'transport', label: 'Transport' },
                   ].map((field) => (
                     <div
                       key={field.key}
@@ -1366,13 +1754,12 @@ export default function CoordinatorDashboard({ session }) {
                       <button
                         type="button"
                         className="auth-link-btn"
-                        onClick={async () => {
-                          const next = await disasterApi.updateIncident({
-                            incidentId: selectedIncident.id,
-                            detachRequestId: r.id,
-                          })
-                          setOpsState(next)
-                        }}
+                        onClick={() =>
+                          handleIncidentAction(
+                            { detachRequestId: r.id },
+                            `${r.clientRef || `Request #${r.id}`} detached.`
+                          )
+                        }
                       >
                         Detach
                       </button>
@@ -1403,15 +1790,7 @@ export default function CoordinatorDashboard({ session }) {
             <button
               type="button"
               className="dash-btn dash-btn--green"
-              onClick={async () => {
-                const next = await disasterApi.updateIncident({
-                  incidentId: selectedIncident.id,
-                  status: 'resolved',
-                  actorName: session.user.name,
-                })
-                setOpsState(next)
-                showToast('success', 'Incident marked resolved.')
-              }}
+              onClick={() => handleIncidentAction({ status: 'resolved' }, 'Incident marked resolved.')}
             >
               Mark resolved
             </button>
@@ -1441,6 +1820,24 @@ export default function CoordinatorDashboard({ session }) {
                 Resource Allocation &amp; Shortages ({resourceAllocations.length})
               </button>
             </div>
+            {allocViewMode === 'resources' && resourceAllocations.length > 0 && (
+              <select
+                className="dash-select"
+                aria-label="Select incident allocation"
+                value={currentAllocation?.id ?? ''}
+                onChange={(event) => {
+                  setActiveAllocationId(Number(event.target.value))
+                  setEditingAllocation(false)
+                  setAllocLinesDraft([])
+                }}
+              >
+                {resourceAllocations.map((allocation) => (
+                  <option key={allocation.id} value={allocation.id}>
+                    {allocation.incidentTitle || `Incident #${allocation.incidentId}`} ({allocation.status})
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           {allocViewMode === 'nearest' ? (
@@ -1486,7 +1883,7 @@ export default function CoordinatorDashboard({ session }) {
                       <tbody>
                         {(editingAllocation ? allocLinesDraft : currentAllocation.lines).map(
                           (line, idx) => (
-                            <tr key={line.item}>
+                            <tr key={line.id ?? `${line.centreId || line.centreName}-${line.itemId || line.item}`}>
                               <td><strong>{line.item}</strong></td>
                               <td>{line.needed}</td>
                               <td>{line.centreName}</td>
@@ -1523,6 +1920,13 @@ export default function CoordinatorDashboard({ session }) {
                               </td>
                             </tr>
                           )
+                        )}
+                        {(editingAllocation ? allocLinesDraft : currentAllocation.lines).length === 0 && (
+                          <tr>
+                            <td colSpan={6} style={{ textAlign: 'center', color: 'var(--slate-500)', padding: 20 }}>
+                              No allocation lines yet. Click &ldquo;Generate recommendation&rdquo; below or check shortages.
+                            </td>
+                          </tr>
                         )}
                       </tbody>
                     </table>
@@ -1568,7 +1972,11 @@ export default function CoordinatorDashboard({ session }) {
                                 <StatusBadge status={assignment.status} />
                               </div>
                             ))
-                          : <p>No responders have been assigned.</p>
+                          : <p style={{ margin: 0, color: 'var(--slate-500)' }}>No responders have been assigned.</p>
+                      ) : (currentAllocation.suggestedResponders || responders).length === 0 ? (
+                        <p style={{ margin: 0, color: 'var(--slate-500)' }}>
+                          No available responders right now.
+                        </p>
                       ) : (
                         (currentAllocation.suggestedResponders || responders).map((r) => {
                           const checked = (currentAllocation.selectedResponderIds || []).includes(r.id)
@@ -1602,7 +2010,8 @@ export default function CoordinatorDashboard({ session }) {
                                   }}
                                 />
                                 <span>
-                                  <strong>{r.name}</strong> · {r.type} · {r.distanceKm} km
+                                  <strong>{r.name}</strong> · {r.type} ·{' '}
+                                  {Number.isFinite(r.distanceKm) ? `${r.distanceKm} km` : 'Distance unavailable'}
                                 </span>
                               </span>
                               <StatusBadge status={r.availability} />
@@ -1615,6 +2024,40 @@ export default function CoordinatorDashboard({ session }) {
                 </div>
 
                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                  {IS_BACKEND_ENABLED &&
+                    !hasProposedAllocation &&
+                    currentAllocation.status !== 'Completed' &&
+                    currentAllocation.incident?.backendStatus !== 'resolved' && (
+                      <button
+                        type="button"
+                        className="dash-btn dash-btn--primary"
+                        disabled={generatingAllocationId === currentAllocation.incidentId}
+                        onClick={async () => {
+                          const targetIncident =
+                            incidents.find((item) => item.id === currentAllocation.incidentId) ||
+                            currentAllocation.incident || { id: currentAllocation.incidentId }
+                          setGeneratingAllocationId(targetIncident.id)
+                          try {
+                            const res = await disasterApi.generateAllocationForIncident(
+                              targetIncident.id,
+                              session.user.name
+                            )
+                            setOpsState((prev) => ({ ...prev, ...res.state }))
+                            setActiveAllocationId(res.allocationId)
+                            setEditingAllocation(false)
+                            showToast('success', 'Recommendation generated.')
+                          } catch (error) {
+                            showToast('error', error.message || 'Unable to generate recommendation.')
+                          } finally {
+                            setGeneratingAllocationId(null)
+                          }
+                        }}
+                      >
+                        {generatingAllocationId === currentAllocation.incidentId
+                          ? 'Generating...'
+                          : 'Generate recommendation'}
+                      </button>
+                    )}
                   <button
                     type="button"
                     className="dash-btn dash-btn--primary"
@@ -1626,6 +2069,7 @@ export default function CoordinatorDashboard({ session }) {
                   <button
                     type="button"
                     className="dash-btn"
+                    disabled={!hasProposedAllocation}
                     onClick={() => {
                       if (!editingAllocation) {
                         setAllocLinesDraft(
@@ -1643,6 +2087,18 @@ export default function CoordinatorDashboard({ session }) {
                   >
                     {editingAllocation ? 'Save Modified Quantities' : 'Modify'}
                   </button>
+                  {editingAllocation && (
+                    <button
+                      type="button"
+                      className="dash-btn"
+                      onClick={() => {
+                        setEditingAllocation(false)
+                        setAllocLinesDraft([])
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="dash-btn dash-btn--danger"
@@ -1908,29 +2364,35 @@ export default function CoordinatorDashboard({ session }) {
                       <td>{r.type}</td>
                       <td>{r.base}</td>
                       <td>
-                        <StatusBadge
-                          status={
-                            r.statusLabel === 'Available'
-                              ? 'available'
-                              : r.statusLabel === 'On assignment'
-                                ? 'verified'
-                                : r.statusLabel || 'neutral'
-                          }
-                        />
+                        <StatusBadge status={r.is_active === false ? 'Deactivated' : r.statusLabel || 'neutral'} />
                       </td>
                       <td>{r.currentAssignmentLabel || '—'}</td>
                       <td>
-                        {r.distanceKm} km · ETA {r.etaMinutes} min
+                        {Number.isFinite(r.distanceKm) ? `${r.distanceKm} km` : '—'} · ETA{' '}
+                        {Number.isFinite(r.etaMinutes) ? `${r.etaMinutes} min` : '—'}
                       </td>
                       <td>
                         <div style={{ display: 'flex', gap: 10 }}>
                           <button
                             type="button"
                             className="auth-link-btn"
-                            onClick={() => setEditResponderTarget({ ...r })}
+                            onClick={() =>
+                              setEditResponderTarget({
+                                ...r,
+                                availability:
+                                  r.is_active === false ? 'Deactivated' : r.availability,
+                              })
+                            }
                           >
                             <Edit3 size={13} />
                             Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="auth-link-btn"
+                            onClick={() => handleResetResponderPassword(r)}
+                          >
+                            Reset password
                           </button>
                           {!IS_BACKEND_ENABLED && (
                             <button
@@ -1972,9 +2434,14 @@ export default function CoordinatorDashboard({ session }) {
               >
                 <option value="all">Action: All</option>
                 <option value="request">Requests</option>
+                <option value="incident">Incidents</option>
                 <option value="allocation">Allocations</option>
                 <option value="assignment">Assignments</option>
                 <option value="alert">Alerts</option>
+                <option value="responder">Responders</option>
+                <option value="centre">Centres</option>
+                <option value="inventory">Inventory</option>
+                <option value="user">Users</option>
               </select>
               <select
                 className="dash-select"
@@ -2018,7 +2485,7 @@ export default function CoordinatorDashboard({ session }) {
                 <tbody>
                   {filteredLogs.map((l) => (
                     <tr key={l.id}>
-                      <td>{formatTimeOnly(l.timestamp)}</td>
+                      <td>{formatDateTime(l.timestamp)}</td>
                       <td>{l.who}</td>
                       <td>{l.action}</td>
                       <td>
@@ -2027,6 +2494,13 @@ export default function CoordinatorDashboard({ session }) {
                       <td style={{ color: 'var(--slate-600)' }}>{l.note}</td>
                     </tr>
                   ))}
+                  {filteredLogs.length === 0 && (
+                    <tr>
+                      <td colSpan={5} style={{ textAlign: 'center', color: 'var(--slate-500)', padding: 24 }}>
+                        No history entries match your filters.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
@@ -2046,10 +2520,7 @@ export default function CoordinatorDashboard({ session }) {
               <button
                 type="button"
                 className="dash-btn"
-                onClick={async () => {
-                  const next = await disasterApi.markNotificationRead('all', 'coordinator', 1)
-                  setOpsState(next)
-                }}
+                onClick={() => handleMarkCoordinatorNotificationRead('all')}
               >
                 <CheckCheck size={14} />
                 Mark All Read
@@ -2070,10 +2541,7 @@ export default function CoordinatorDashboard({ session }) {
                     <button
                       type="button"
                       className="dash-btn dash-btn--blue"
-                      onClick={async () => {
-                        const next = await disasterApi.markNotificationRead(n.id, 'coordinator', 1)
-                        setOpsState(next)
-                      }}
+                      onClick={() => handleMarkCoordinatorNotificationRead(n.id)}
                     >
                       Mark Read
                     </button>
@@ -2086,6 +2554,11 @@ export default function CoordinatorDashboard({ session }) {
                 </p>
               </div>
             ))}
+            {coordinatorNotifications.length === 0 && (
+              <div className="ops-card" role="status">
+                No coordinator notifications are available yet.
+              </div>
+            )}
           </div>
         </section>
       )}
@@ -2108,7 +2581,13 @@ export default function CoordinatorDashboard({ session }) {
                   const next = await disasterApi.addCentre(newCentre)
                   setOpsState(next)
                   setCentreModalOpen(false)
-                  setNewCentre({ name: '', locationLabel: '', distanceLabel: '10 km' })
+                  setNewCentre({
+                    name: '',
+                    locationLabel: '',
+                    lat: '',
+                    lng: '',
+                    distanceLabel: '10 km',
+                  })
                 } catch (error) {
                   showToast('error', error.message || 'Unable to add centre.')
                 }
@@ -2122,6 +2601,31 @@ export default function CoordinatorDashboard({ session }) {
                 onChange={(e) => setNewCentre((p) => ({ ...p, name: e.target.value }))}
                 required
               />
+              <div className="dash-two-col">
+                <input
+                  type="number"
+                  step="any"
+                  min="-90"
+                  max="90"
+                  className="dash-input"
+                  placeholder="Latitude (optional)"
+                  value={newCentre.lat}
+                  onChange={(e) => setNewCentre((p) => ({ ...p, lat: e.target.value }))}
+                />
+                <input
+                  type="number"
+                  step="any"
+                  min="-180"
+                  max="180"
+                  className="dash-input"
+                  placeholder="Longitude (optional)"
+                  value={newCentre.lng}
+                  onChange={(e) => setNewCentre((p) => ({ ...p, lng: e.target.value }))}
+                />
+              </div>
+              <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--slate-500)' }}>
+                Coordinates are optional; if geocoding is unavailable, enter them here.
+              </p>
               <input
                 type="text"
                 className="dash-input"
@@ -2266,7 +2770,11 @@ export default function CoordinatorDashboard({ session }) {
               onSubmit={async (e) => {
                 e.preventDefault()
                 try {
-                  const next = await disasterApi.updateInventoryItem(editItemTarget)
+                  const next = await disasterApi.updateInventoryItem({
+                    id: editItemTarget.id,
+                    centreId: editItemTarget.centreId,
+                    total: editItemTarget.total,
+                  })
                   setOpsState(next)
                   setEditItemTarget(null)
                 } catch (error) {
@@ -2317,7 +2825,7 @@ export default function CoordinatorDashboard({ session }) {
                   const next = await disasterApi.addResponder(newResponder)
                   setOpsState(next)
                   setResponderModalOpen(false)
-                  setNewResponder({ name: '', email: '', phone: '', type: 'Rescue', base: 'Udupi' })
+                  setNewResponder({ name: '', email: '', phone: '', type: 'Rescue', base: 'Udupi', lat: '', lng: '' })
                   if (next.temporaryPassword) {
                     showToast('success', `Responder created. Temporary password: ${next.temporaryPassword}`)
                   }
@@ -2370,6 +2878,28 @@ export default function CoordinatorDashboard({ session }) {
                   onChange={(e) => setNewResponder((p) => ({ ...p, base: e.target.value }))}
                 />
               </div>
+              <div className="dash-two-col">
+                <input
+                  type="number"
+                  step="any"
+                  min="-90"
+                  max="90"
+                  className="dash-input"
+                  placeholder="Latitude (optional)"
+                  value={newResponder.lat ?? ''}
+                  onChange={(e) => setNewResponder((p) => ({ ...p, lat: e.target.value }))}
+                />
+                <input
+                  type="number"
+                  step="any"
+                  min="-180"
+                  max="180"
+                  className="dash-input"
+                  placeholder="Longitude (optional)"
+                  value={newResponder.lng ?? ''}
+                  onChange={(e) => setNewResponder((p) => ({ ...p, lng: e.target.value }))}
+                />
+              </div>
               <button type="submit" className="dash-btn dash-btn--primary">
                 Add Responder
               </button>
@@ -2394,7 +2924,9 @@ export default function CoordinatorDashboard({ session }) {
                 try {
                   const next = await disasterApi.updateResponder({
                     responderId: editResponderTarget.id,
-                    availability: editResponderTarget.availability,
+                    ...(editResponderTarget.statusLabel !== 'On assignment'
+                      ? { availability: editResponderTarget.availability }
+                      : {}),
                     isActive: editResponderTarget.is_active,
                     base: editResponderTarget.base,
                     type: editResponderTarget.type,
@@ -2410,13 +2942,20 @@ export default function CoordinatorDashboard({ session }) {
               <label className="auth-label">Status</label>
               <select
                 className="dash-select"
-                value={editResponderTarget.availability}
+                value={
+                  editResponderTarget.statusLabel === 'On assignment'
+                    ? 'On assignment'
+                    : editResponderTarget.availability
+                }
+                disabled={editResponderTarget.statusLabel === 'On assignment'}
                 onChange={(e) =>
                   setEditResponderTarget((p) => ({ ...p, availability: e.target.value }))
                 }
               >
+                {editResponderTarget.statusLabel === 'On assignment' && (
+                  <option value="On assignment">On assignment</option>
+                )}
                 <option value="Available">Available</option>
-                <option value="On assignment">On assignment</option>
                 <option value="Unavailable">Unavailable</option>
                 <option value="Deactivated">Deactivated</option>
               </select>
@@ -2479,6 +3018,119 @@ export default function CoordinatorDashboard({ session }) {
               <button type="submit" className="dash-btn dash-btn--blue">
                 <Send size={14} />
                 Send Notification
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {alertAction && (
+        <div className="dash-modal-backdrop" role="dialog" aria-modal="true">
+          <div className="dash-modal" style={{ maxWidth: 480 }}>
+            <div className="dash-panel-header">
+              <h3 className="dash-panel-title">
+                {alertAction.action === 'attach'
+                  ? 'Attach alert to incident'
+                  : alertAction.action === 'discard'
+                    ? 'Discard alert'
+                    : 'Create incident from alert'}
+              </h3>
+              <button type="button" className="dash-btn" onClick={() => setAlertAction(null)}>
+                <X size={15} />
+              </button>
+            </div>
+            <form className="dash-panel-body card-stack" onSubmit={submitAlertAction}>
+              {alertAction.action === 'attach' && (
+                <select
+                  className="dash-select"
+                  value={alertActionDraft.incidentId}
+                  onChange={(event) =>
+                    setAlertActionDraft((draft) => ({
+                      ...draft,
+                      incidentId: event.target.value,
+                    }))
+                  }
+                  required
+                >
+                  <option value="">Choose an active incident...</option>
+                  {incidents
+                    .filter((incident) => incident.status === 'open')
+                    .map((incident) => (
+                      <option key={incident.id} value={incident.id}>
+                        {incident.title}
+                      </option>
+                    ))}
+                </select>
+              )}
+              {alertAction.action === 'create_incident' && (
+                <>
+                  <select
+                    className="dash-select"
+                    value={alertActionDraft.disasterType}
+                    onChange={(event) =>
+                      setAlertActionDraft((draft) => ({
+                        ...draft,
+                        disasterType: event.target.value,
+                      }))
+                    }
+                    required
+                  >
+                    {DEFAULT_DISASTER_TYPES.map((type) => (
+                      <option key={type} value={type}>{type}</option>
+                    ))}
+                  </select>
+                  <input
+                    className="dash-input"
+                    placeholder="Incident area"
+                    value={alertActionDraft.area}
+                    onChange={(event) =>
+                      setAlertActionDraft((draft) => ({ ...draft, area: event.target.value }))
+                    }
+                    required
+                  />
+                  <div className="dash-two-col">
+                    <input
+                      type="number"
+                      step="any"
+                      min="-90"
+                      max="90"
+                      className="dash-input"
+                      placeholder="Latitude"
+                      value={alertActionDraft.lat}
+                      onChange={(event) =>
+                        setAlertActionDraft((draft) => ({ ...draft, lat: event.target.value }))
+                      }
+                      required
+                    />
+                    <input
+                      type="number"
+                      step="any"
+                      min="-180"
+                      max="180"
+                      className="dash-input"
+                      placeholder="Longitude"
+                      value={alertActionDraft.lng}
+                      onChange={(event) =>
+                        setAlertActionDraft((draft) => ({ ...draft, lng: event.target.value }))
+                      }
+                      required
+                    />
+                  </div>
+                </>
+              )}
+              {alertAction.action === 'discard' && (
+                <textarea
+                  className="dash-textarea"
+                  placeholder="Reason for discarding this alert"
+                  value={alertActionDraft.reason}
+                  onChange={(event) =>
+                    setAlertActionDraft((draft) => ({ ...draft, reason: event.target.value }))
+                  }
+                  required
+                />
+              )}
+              <button type="submit" className="dash-btn dash-btn--primary">
+                Continue
               </button>
             </form>
           </div>

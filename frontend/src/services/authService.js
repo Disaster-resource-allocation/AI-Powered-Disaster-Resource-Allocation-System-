@@ -43,6 +43,8 @@ function findDirectoryAccount(identifier) {
     MOCK_ACCOUNTS.find(
       (acct) =>
         acct.email.toLowerCase() === normalized ||
+        (Array.isArray(acct.aliases) &&
+          acct.aliases.some((alias) => alias.toLowerCase() === normalized)) ||
         (acct.username && acct.username.toLowerCase() === normalized) ||
         (acct.responderCode && acct.responderCode.toLowerCase() === normalized) ||
         String(acct.id) === normalized
@@ -108,6 +110,7 @@ export async function loginWithRole({ identifier, password, expectedRole }) {
     token: `mock-jwt.${matchedAccount.role}.${matchedAccount.id}.${Date.now()}`,
     user: {
       id: matchedAccount.id,
+      responder_id: matchedAccount.role === 'responder' ? matchedAccount.id : null,
       name: matchedAccount.name,
       teamName: matchedAccount.teamName || null,
       email: matchedAccount.email,
@@ -146,11 +149,28 @@ export async function verifySessionWithBackend(session) {
 }
 
 export async function changePassword(currentPassword, newPassword) {
+  const session = getAuthSession()
+  if (!IS_BACKEND_ENABLED) {
+    const matched = session?.user?.email ? findDirectoryAccount(session.user.email) : null
+    if (matched && matched.password !== currentPassword) {
+      const err = new Error('Current password is incorrect')
+      err.status = 401
+      throw err
+    }
+    if (matched) matched.password = newPassword
+    if (session) {
+      saveAuthSession({
+        ...session,
+        user: { ...session.user, must_change_password: false },
+      })
+    }
+    return { message: 'Password changed' }
+  }
+
   const { data } = await apiClient.post('/auth/change-password', {
     current_password: currentPassword,
     new_password: newPassword,
   })
-  const session = getAuthSession()
   if (session) {
     saveAuthSession({
       ...session,

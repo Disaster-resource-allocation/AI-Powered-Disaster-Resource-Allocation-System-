@@ -1,8 +1,10 @@
 """Coordinator dashboard: summary cards, map, needs-attention list, recent activity."""
 from flask import Blueprint, jsonify
+from sqlalchemy.orm import joinedload
 
 from models import (URGENCY_RANK, EmergencyRequest, Incident, InventoryItem, ResourceCentre,
                     SachetAlert, StatusLog)
+from services import incident_allocation_statuses
 from utils import role_required
 
 bp = Blueprint("dashboard", __name__, url_prefix="/api/dashboard")
@@ -34,9 +36,11 @@ def map_data():
 @bp.get("/attention")
 @role_required("coordinator")
 def attention():
+    active = Incident.query.filter_by(status="active").all()
+    statuses = incident_allocation_statuses(active)
     rows = []
-    for inc in Incident.query.filter_by(status="active").all():
-        state = inc.allocation_status()
+    for inc in active:
+        state = statuses.get(inc.id, "Not allocated")
         if inc.urgency in ("Critical", "High") and state in ("Not allocated", "Awaiting approval"):
             rows.append({"id": inc.id, "title": inc.title, "urgency": inc.urgency,
                          "allocation_status": state})
@@ -47,5 +51,6 @@ def attention():
 @bp.get("/recent")
 @role_required("coordinator")
 def recent():
-    rows = StatusLog.query.order_by(StatusLog.created_at.desc(), StatusLog.id.desc()).limit(10).all()
+    rows = (StatusLog.query.options(joinedload(StatusLog.actor))
+            .order_by(StatusLog.created_at.desc(), StatusLog.id.desc()).limit(10).all())
     return jsonify([r.to_dict() for r in rows])

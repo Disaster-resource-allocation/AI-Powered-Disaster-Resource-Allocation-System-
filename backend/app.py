@@ -18,10 +18,13 @@ basedir = os.path.abspath(os.path.dirname(__file__))
 DEV_SECRET = "dev-secret-change-me-in-production-32b"
 
 app = Flask(__name__)
-app.config["SQLALCHEMY_DATABASE_URI"] = os.getenv(
-    "DB_URL", "sqlite:///" + os.path.join(basedir, "disaster.db"))
+db_uri = os.getenv("DB_URL", "sqlite:///" + os.path.join(basedir, "disaster.db"))
+app.config["SQLALCHEMY_DATABASE_URI"] = db_uri
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
-app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"pool_pre_ping": True}  # survives MySQL idle timeouts
+engine_options = {"pool_pre_ping": True}  # survives MySQL idle timeouts
+if not db_uri.startswith("sqlite"):
+    engine_options.update({"pool_size": 15, "max_overflow": 20, "pool_recycle": 300})
+app.config["SQLALCHEMY_ENGINE_OPTIONS"] = engine_options
 app.config["JWT_SECRET_KEY"] = os.getenv("JWT_SECRET_KEY", DEV_SECRET)
 app.config["JWT_ACCESS_TOKEN_EXPIRES"] = timedelta(hours=12)
 app.json.sort_keys = False

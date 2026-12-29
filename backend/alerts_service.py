@@ -169,6 +169,7 @@ def ingest_alerts(items=None):
     items = items if items is not None else fetch_feed()
     stats = {"fetched": len(items), "saved": 0, "duplicates": 0, "invalid": 0, "reasons": []}
     seen_guids, seen_fps = set(), set()
+    candidates = []
 
     for item in items:
         ok, reason, published = validate_item(item)
@@ -187,29 +188,58 @@ def ingest_alerts(items=None):
             stats["duplicates"] += 1
             continue
 
-        exists = SachetAlert.query.filter(
-            (SachetAlert.guid == guid) | (SachetAlert.fingerprint == fp)
-        ).first()
-        if exists:
-            stats["duplicates"] += 1
-            continue
-
         seen_guids.add(guid)
         seen_fps.add(fp)
-        # same title published within 2 days -> flag for coordinator review (not dropped)
-        similar = (SachetAlert.query
-                   .filter(db.func.lower(SachetAlert.title) == title.lower(),
-                           SachetAlert.published_at >= published - timedelta(days=2),
-                           SachetAlert.published_at <= published + timedelta(days=2))
-                   .first())
-        db.session.add(SachetAlert(
-            guid=guid, fingerprint=fp, title=title,
-            description=description, link=link,
-            severity=detect_severity(f"{title} {description}"),
-            published_at=published,
-            possible_duplicate_of=similar.id if similar else None,
-        ))
-        stats["saved"] += 1
+        candidates.append((guid, fp, title, description, link, published))
+
+    if not candidates:
+        return stats
+
+    all_guids = [c[0] for c in candidates]
+    all_fps = [c[1] for c in candidates]
+    existing_guids, existing_fps = set(), set()
+    for eg, efp in (
+        db.session.query(SachetAlert.guid, SachetAlert.fingerprint)
+        .filter((SachetAlert.guid.in_(all_guids)) | (SachetAlert.fingerprint.in_(all_fps)))
+        .all()
+    ):
+        if eg:
+            existing_guids.add(eg)
+        if efp:
+            existing_fps.add(efp)
+
+    fresh = [c for c in candidates if c[0] not in existing_guids and c[1] not in existing_fps]
+    stats["duplicates"] += len(candidates) - len(fresh)
+
+    if fresh:
+        min_pub = min(c[5] for c in fresh) - timedelta(days=2)
+        max_pub = max(c[5] for c in fresh) + timedelta(days=2)
+        recent_rows = (
+            db.session.query(SachetAlert.id, SachetAlert.title, SachetAlert.published_at)
+            .filter(SachetAlert.published_at >= min_pub, SachetAlert.published_at <= max_pub)
+            .all()
+        )
+        title_index = {}
+        for aid, atitle, apub in recent_rows:
+            if atitle and apub:
+                title_index.setdefault(atitle.lower(), []).append((aid, apub))
+
+        for guid, fp, title, description, link, published in fresh:
+            low_title = title.lower()
+            similar_id = next(
+                (aid for aid, apub in title_index.get(low_title, [])
+                 if abs((published - apub).total_seconds()) <= 2 * 86400),
+                None,
+            )
+            alert = SachetAlert(
+                guid=guid, fingerprint=fp, title=title,
+                description=description, link=link,
+                severity=detect_severity(f"{title} {description}"),
+                published_at=published,
+                possible_duplicate_of=similar_id,
+            )
+            db.session.add(alert)
+            stats["saved"] += 1
 
     db.session.commit()
     return stats
